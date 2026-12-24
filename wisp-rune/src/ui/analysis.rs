@@ -144,7 +144,7 @@ fn flat_bars(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
         return empty_state(&t(lang, "analysis.empty.data"), p);
     }
     let total: i64 = s.snapshot.report.iter().map(|(_, secs)| *secs).sum();
-    let mut list = col().w_full().gap(16.0).padding(6.0);
+    let mut list = col().key("analysis-flat").w_full().gap(16.0).padding(6.0);
     for (key, secs) in &s.snapshot.report {
         let secs = (*secs).max(0);
         let label = if s.group == GroupBy::Category {
@@ -212,6 +212,7 @@ fn flat_bars(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
 
 fn empty_state(msg: &str, p: Palette) -> El {
     col()
+        .key("analysis-empty")
         .w_full()
         .grow(1.0)
         .min_h(200.0)
@@ -228,7 +229,7 @@ fn content_tree(s: &State, p: Palette, lang: Lang) -> El {
         return empty_state(&t(lang, "analysis.empty.episodes"), p);
     }
     let sections = aggregate_content(s);
-    let mut list = col().w_full().gap(20.0).padding(4.0);
+    let mut list = col().key("analysis-tree").w_full().gap(20.0).padding(4.0);
     for (bucket, label_key) in SECTIONS {
         let items = sections.get(bucket).cloned().unwrap_or_default();
         let total: i64 = items.iter().map(|it| it.secs).sum();
@@ -252,10 +253,15 @@ fn content_tree(s: &State, p: Palette, lang: Lang) -> El {
                 .font(common::style(12.5, 600.0))
                 .color(p.ink_muted),
             );
-        let mut section = col().w_full().gap(8.0).child(header);
+        let mut section = col()
+            .key(format!("content-block-{bucket}"))
+            .w_full()
+            .gap(8.0)
+            .child(header);
         if items.is_empty() {
             section = section.child(
                 text(t(lang, "analysis.empty.data"))
+                    .key(format!("content-empty-{bucket}"))
                     .font(common::style(13.5, 500.0))
                     .color(p.ink_muted)
                     .padding(8.0),

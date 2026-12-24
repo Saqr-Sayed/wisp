@@ -1095,6 +1095,53 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn member_mutation_refreshes_settings_snapshot() {
+        let path = std::env::temp_dir().join(format!("wisp-rune-members-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let client = DataClient::local(Arc::new(Db::open(&path)));
+        let spec = QuerySpec {
+            period: Period::Day,
+            selected_day: 0,
+            week_offset: 0,
+            group: GroupBy::Category,
+            query: String::new(),
+            settings_open: true,
+            analysis_open: false,
+        };
+        let mut cache = HeavyCache::default();
+        let snap = fetch_snapshot(&client, &spec, &mut cache).await;
+        let cat_id = snap.categories[0].id;
+        assert!(!snap
+            .members
+            .iter()
+            .find(|(cid, _)| *cid == cat_id)
+            .is_some_and(|(_, m)| m.contains(&("app".into(), "testapp".into()))));
+
+        Command::AddMember(cat_id, "app".into(), "testapp".into())
+            .apply(&client)
+            .await;
+        cache.invalidate_settings();
+        let snap = fetch_snapshot(&client, &spec, &mut cache).await;
+        assert!(snap
+            .members
+            .iter()
+            .find(|(cid, _)| *cid == cat_id)
+            .is_some_and(|(_, m)| m.contains(&("app".into(), "testapp".into()))));
+
+        Command::DeleteMember("app".into(), "testapp".into())
+            .apply(&client)
+            .await;
+        cache.invalidate_settings();
+        let snap = fetch_snapshot(&client, &spec, &mut cache).await;
+        assert!(snap
+            .members
+            .iter()
+            .find(|(cid, _)| *cid == cat_id)
+            .is_some_and(|(_, m)| !m.contains(&("app".into(), "testapp".into()))));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
     async fn analysis_data_loads_only_when_analysis_is_open() {
         let path = std::env::temp_dir().join(format!("wisp-rune-analysis-{}.db", std::process::id()));
         let _ = std::fs::remove_file(&path);

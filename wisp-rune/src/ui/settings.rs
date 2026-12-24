@@ -6,8 +6,9 @@ use crate::i18n::{category_label, t, tf, Lang};
 use crate::theme::{parse_hex, Palette};
 use crate::{ListsTab, State};
 
-fn section(p: Palette, title: String, children: Vec<El>) -> El {
+fn section(key: &'static str, p: Palette, title: String, children: Vec<El>) -> El {
     let mut c = col()
+        .key(key)
         .w_full()
         .padding(20.0)
         .gap(12.0)
@@ -16,7 +17,12 @@ fn section(p: Palette, title: String, children: Vec<El>) -> El {
         .radius(14.0)
         .shadow(1.0, 2.0, p.shadow)
         .shadow(2.0, 4.0, p.shadow)
-        .child(text(title).font(common::style(17.0, 900.0)).color(p.ink));
+        .child(
+            text(title)
+                .key(format!("{key}-title"))
+                .font(common::style(17.0, 900.0))
+                .color(p.ink),
+        );
     for child in children {
         c = c.child(child);
     }
@@ -248,16 +254,19 @@ fn used_minutes(s: &State, kind: &str, target: &str) -> i64 {
 fn categories_section(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
     let mut children = vec![
         text(t(lang, "settings.categories.hint"))
+            .key("cat-hint")
             .font(common::style(12.5, 500.0))
             .color(p.ink_muted)
             .wrap(),
         text(t(lang, "settings.categories.reclassifyNotice"))
+            .key("cat-notice")
             .font(common::style(12.5, 700.0))
             .color(p.danger)
             .wrap(),
     ];
 
     let add_row = row()
+        .key("cat-add-row")
         .w_full()
         .gap(8.0)
         .center_y()
@@ -289,6 +298,7 @@ fn categories_section(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
     if s.snapshot.categories.is_empty() {
         children.push(
             text(t(lang, "settings.categories.empty"))
+                .key("cat-empty")
                 .font(common::style(12.0, 500.0))
                 .color(p.ink_muted),
         );
@@ -504,7 +514,7 @@ fn categories_section(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
         children.push(cat_col);
     }
 
-    section(p, t(lang, "settings.section.categories"), children)
+    section("settings-categories", p, t(lang, "settings.section.categories"), children)
 }
 
 fn list_row(
@@ -743,6 +753,7 @@ fn list_row(
 fn lists_section(s: &State, p: Palette, lang: Lang) -> El {
     let is_apps = s.lists_tab == ListsTab::Apps;
     let tabs = row()
+        .key("lists-tabs")
         .gap(2.0)
         .padding(4.0)
         .radius(999.0)
@@ -809,6 +820,7 @@ fn lists_section(s: &State, p: Palette, lang: Lang) -> El {
         };
         children.push(
             text(t(lang, key))
+                .key("lists-empty")
                 .font(common::style(13.5, 500.0))
                 .color(p.ink_muted)
                 .padding(8.0),
@@ -848,12 +860,13 @@ fn lists_section(s: &State, p: Palette, lang: Lang) -> El {
             .font(common::style(13.0, 700.0))
             .color(p.ink_muted),
         );
-    children.push(el().w_full().h(1.0).fill(p.border));
+    children.push(el().key("lists-divider").w_full().h(1.0).fill(p.border));
     children.push(archived_head);
     if s.archived_open {
         if archived.is_empty() {
             children.push(
                 text(t(lang, "settings.lists.emptyArchived"))
+                    .key("lists-empty-archived")
                     .font(common::style(13.0, 500.0))
                     .color(p.ink_muted)
                     .padding(4.0),
@@ -898,7 +911,7 @@ fn lists_section(s: &State, p: Palette, lang: Lang) -> El {
         }
     }
 
-    section(p, t(lang, "settings.section.lists"), children)
+    section("settings-lists", p, t(lang, "settings.section.lists"), children)
 }
 
 pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
@@ -914,6 +927,7 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
             ("dark", t(lang, "settings.theme.dark")),
         ];
         let language_col = col()
+            .key("settings-lang-col")
             .gap(6.0)
             .child(
                 text(t(lang, "settings.language.label"))
@@ -922,6 +936,7 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
             )
             .child(segmented("lang", &lang_options, &s.lang_setting, p));
         let theme_col = col()
+            .key("settings-theme-col")
             .gap(6.0)
             .child(
                 text(t(lang, "settings.section.theme"))
@@ -953,6 +968,7 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
                         .shadow(1.0, 2.0, p.shadow),
                 );
             col()
+                .key("settings-startup-col")
                 .gap(6.0)
                 .child(
                     text(t(lang, "settings.startup.label"))
@@ -974,6 +990,7 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
                 )
         });
         let mut general_row = row()
+            .key("settings-general-row")
             .w_full()
             .gap(36.0)
             .items_start()
@@ -983,6 +1000,7 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
             general_row = general_row.child(startup_col);
         }
         section(
+            "settings-general",
             p,
             t(lang, "settings.section.general"),
             vec![general_row],

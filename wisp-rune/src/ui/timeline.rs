@@ -309,6 +309,7 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
 
 fn empty_row(msg: String, p: Palette) -> El {
     col()
+        .key("tl-empty")
         .w_full()
         .center()
         .min_h(200.0)

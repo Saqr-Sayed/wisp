@@ -378,12 +378,18 @@ fn gauge_card(
     // 2×2 legend of the top three categories plus the combined remainder.
     let mut legend = col().w_full().gap(8.0);
     let mut idx = 0;
+    let mut line_idx = 0;
     while idx < slices.len() {
-        let mut line = row().w_full().gap(10.0).items_center();
+        let mut line = row()
+            .key(format!("ov-legend-row-{line_idx}"))
+            .w_full()
+            .gap(10.0)
+            .items_center();
         for _ in 0..2 {
             if let Some((label, secs, color)) = slices.get(idx) {
                 line = line.child(
                     row()
+                        .key(format!("ov-legend-{idx}"))
                         .grow(1.0)
                         .min_w(0.0)
                         .center_y()
@@ -408,10 +414,12 @@ fn gauge_card(
             idx += 1;
         }
         legend = legend.child(line);
+        line_idx += 1;
     }
     if slices.is_empty() {
         legend = legend.child(
             text(t(lang, "analysis.empty.data"))
+                .key("ov-legend-empty")
                 .font(common::style(12.5, 500.0))
                 .color(p.ink_muted),
         );
@@ -526,17 +534,21 @@ fn gauge_card(
         .child(rhythm);
 
     if !top_apps.is_empty() {
-        card = card.child(el().grow(1.0)).child(
-            text(t(lang, "overview.topApps"))
-                .font(common::style(12.5, 700.0))
-                .color(p.ink_muted)
-                .w_full(),
-        );
-        let mut list = col().w_full().gap(8.0);
-        for (app, secs, cat) in top_apps.iter().take(5) {
+        card = card
+            .child(el().key("ov-top-spacer").grow(1.0))
+            .child(
+                text(t(lang, "overview.topApps"))
+                    .key("ov-top-title")
+                    .font(common::style(12.5, 700.0))
+                    .color(p.ink_muted)
+                    .w_full(),
+            );
+        let mut list = col().key("ov-top-list").w_full().gap(8.0);
+        for (idx, (app, secs, cat)) in top_apps.iter().take(5).enumerate() {
             let color = s.category_custom_color(cat, dark);
             list = list.child(
                 row()
+                    .key(format!("ov-top-{idx}"))
                     .w_full()
                     .center_y()
                     .gap(8.0)
@@ -787,6 +799,7 @@ fn analysis_summary(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
     if s.snapshot.ribbon.is_empty() {
         body = body.child(
             text(t(lang, "analysis.empty.data"))
+                .key("ov-cats-empty")
                 .font(common::style(13.5, 500.0))
                 .color(p.ink_muted)
                 .padding(12.0),
@@ -879,6 +892,7 @@ fn timeline_preview(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
     if s.snapshot.logs.is_empty() {
         body = body.child(
             text(t(lang, "timeline.empty.events"))
+                .key("ov-logs-empty")
                 .font(common::style(13.5, 500.0))
                 .color(p.ink_muted)
                 .padding(12.0),

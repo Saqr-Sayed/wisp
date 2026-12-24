@@ -95,6 +95,12 @@ pub fn t(lang: Lang, key: &str) -> String {
         "overview.vsAverage" => {
             return if lang == Lang::Ar { "عن المتوسط" } else { "vs average" }.to_string()
         }
+        "category.social-media" => {
+            return if lang == Lang::Ar { "سوشيال ميديا" } else { "Social media" }.to_string()
+        }
+        "category.listening" => {
+            return if lang == Lang::Ar { "استماع" } else { "Listening" }.to_string()
+        }
         _ => {}
     }
     table(lang).get(key).cloned().unwrap_or_else(|| key.to_string())
@@ -145,6 +151,8 @@ mod tests {
         assert_eq!(category_label(Lang::En, "media"), "Media");
         assert_eq!(category_label(Lang::En, "وسائط"), "Media");
         assert_eq!(category_label(Lang::Ar, "media"), "وسائط");
+        assert_eq!(category_label(Lang::En, "سوشيال ميديا"), "Social media");
+        assert_eq!(category_label(Lang::En, "استماع"), "Listening");
         assert_eq!(category_label(Lang::En, "custom"), "custom");
         assert_eq!(event_label(Lang::En, "boot"), "System boot");
         assert_eq!(event_label(Lang::En, "custom_event"), "custom_event");
