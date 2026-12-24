@@ -58,6 +58,19 @@ pub fn t(lang: Lang, key: &str) -> String {
         "app.banner.dismiss" => return if lang == Lang::Ar { "إخفاء" } else { "Dismiss" }.to_string(),
         "app.viewAll" => return if lang == Lang::Ar { "عرض الكل" } else { "View all" }.to_string(),
         "timeline.now" => return if lang == Lang::Ar { "الآن" } else { "Now" }.to_string(),
+        "tray.show" => return if lang == Lang::Ar { "إظهار Wisp" } else { "Show Wisp" }.to_string(),
+        "tray.quit" => return if lang == Lang::Ar { "خروج" } else { "Quit" }.to_string(),
+        "settings.startup.label" => {
+            return if lang == Lang::Ar { "التشغيل عند تسجيل الدخول" } else { "Launch at login" }.to_string()
+        }
+        "settings.startup.hint" => {
+            return if lang == Lang::Ar {
+                "تشغيل Wisp تلقائياً عند تسجيل الدخول"
+            } else {
+                "Start Wisp automatically when you sign in"
+            }
+            .to_string()
+        }
         _ => {}
     }
     table(lang).get(key).cloned().unwrap_or_else(|| key.to_string())

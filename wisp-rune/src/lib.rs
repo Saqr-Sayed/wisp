@@ -3,6 +3,7 @@
 
 pub mod data;
 pub mod dbus_client;
+mod desktop;
 pub mod i18n;
 pub mod logic;
 pub mod theme;
@@ -11,7 +12,7 @@ mod ui;
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App, AppSpec, KeyEvent, TextEdit, Tx};
+use rune::{App, AppSpec, CloseResponse, KeyEvent, TextEdit, Tx};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::data::{BannerItem, Command, QuerySpec, Snapshot, WorkerMsg};
@@ -100,6 +101,7 @@ pub struct State {
     pub expanded_id: Option<i64>,
     pub dismissed_banners: HashSet<String>,
     pub worker_tx: Option<UnboundedSender<WorkerMsg>>,
+    pub tray_slot: Option<desktop::TraySlot>,
     // Settings form state.
     pub lists_tab: ListsTab,
     pub settings_search: TextEdit,
@@ -137,6 +139,7 @@ impl Default for State {
             expanded_id: None,
             dismissed_banners: HashSet::new(),
             worker_tx: None,
+            tray_slot: None,
             lists_tab: ListsTab::Apps,
             settings_search: TextEdit::default(),
             add_cat_name: TextEdit::default(),
@@ -182,10 +185,20 @@ impl State {
     }
 
     pub fn apply_snapshot(&mut self, snap: Snapshot) {
+        let prev_lang = self.lang();
         self.lang_setting = snap.lang_setting.clone();
         self.theme_setting = snap.theme_setting.clone();
         self.snapshot = snap;
         self.loading = false;
+        if self.lang() != prev_lang {
+            self.sync_tray_menu();
+        }
+    }
+
+    pub fn sync_tray_menu(&self) {
+        if let Some(slot) = &self.tray_slot {
+            desktop::sync_tray_language(slot, self.lang());
+        }
     }
 
     pub fn active_banners(&self, lang: Lang) -> Vec<(String, BannerItem)> {
@@ -194,19 +207,15 @@ impl State {
             .iter()
             .filter(|b| !self.dismissed_banners.contains(&b.key()))
             .map(|b| {
-                let target = if b.kind == "category" {
-                    i18n::category_label(lang, &b.target)
-                } else {
-                    b.label.clone()
-                };
-                let label = i18n::tf(
-                    lang,
-                    "app.banner.exceeded",
-                    &[("target", &target), ("minutes", &format!("{:.0}", b.minutes))],
-                );
+                let label = data::banner_message(lang, b);
                 (b.key(), BannerItem { label, ..b.clone() })
             })
             .collect()
+    }
+
+    pub fn set_login_item(&mut self, enabled: bool) {
+        self.snapshot.login_item_enabled = enabled;
+        self.mutate(Command::SetLoginItem(enabled));
     }
 
     pub fn toggle_settings(&mut self) {
@@ -339,6 +348,14 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     false
 }
 
+// Close to tray only when a tray host can actually show the icon (GNOME lacks one by default).
+fn on_close_request(s: &mut State, tx: &mut Tx) -> CloseResponse {
+    if !desktop::tray_visible(s.tray_slot.as_ref()) {
+        tx.quit();
+    }
+    CloseResponse::Close
+}
+
 const FONTS: &[&[u8]] = &[
     include_bytes!("../assets/fonts/Cairo-Regular.ttf"),
     include_bytes!("../assets/fonts/Cairo-Medium.ttf"),
@@ -411,18 +428,39 @@ pub fn app() -> App<State> {
         on_key: Some(on_key),
         ..AppSpec::new("Wisp", (1400.0, 900.0), State::default, ui::view)
     };
-    let app = App::new(spec).strict_keys(true);
+    let app = App::new(spec)
+        .strict_keys(true)
+        .keep_running()
+        .release_gpu_when_closed()
+        .on_close_request(on_close_request);
     let handle = app.handle();
+    let tray_slot = desktop::new_tray_slot();
+    let init_slot = tray_slot.clone();
+    let ready_slot = tray_slot;
+    let ready_handle = handle.clone();
     app.init(move || {
         let mut state = State::default();
         let tx = data::spawn_worker(handle.clone(), state.query_spec());
         state.worker_tx = Some(tx);
+        state.tray_slot = Some(init_slot.clone());
         state
     })
+    .on_ready(move |_| desktop::install_tray(ready_handle.clone(), ready_slot.clone()))
 }
 
 pub fn run_app() {
-    app().run();
+    rune::set_app_id(desktop::APP_ID);
+    let _ = rune_notify::register(&rune_notify::Identity::new(desktop::APP_ID, "Wisp"));
+    let app = app();
+    let handle = app.handle();
+    rune_notify::on_click(move |click: rune_notify::Click| {
+        if let Some(token) = click.activation_token() {
+            handle.activate(token.to_string());
+        } else {
+            handle.open();
+        }
+    });
+    app.run();
 }
 
 #[cfg(test)]
@@ -515,6 +553,10 @@ mod tests {
         click(&mut rt, "cat-members-1");
         assert_eq!(rt.state.open_members, Some(1));
         assert!(rt.duplicate_keys().is_empty());
+        click(&mut rt, "settings-startup");
+        assert!(rt.state.snapshot.login_item_enabled);
+        click(&mut rt, "settings-startup");
+        assert!(!rt.state.snapshot.login_item_enabled);
         click(&mut rt, "lang-en");
         assert_eq!(rt.state.lang_setting, "en");
         assert_eq!(rt.state.lang(), Lang::En);

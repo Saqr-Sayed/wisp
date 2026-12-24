@@ -7,6 +7,11 @@ database, sharing the aggregation logic with the GTK port (`src/logic/`).
 Cairo is embedded for Arabic/Latin text; the default language is Arabic (RTL),
 with light/dark/system themes and English in Settings.
 
+Desktop integration: a system tray icon (Show Wisp / Quit, closes to tray when a
+tray host is present; GNOME needs an AppIndicator extension), over-limit desktop
+notifications throttled to once per 10 minutes per limit, and a Launch at login
+toggle in Settings.
+
 ## Build and run
 
 Rune requires Rust 1.99.1 (pinned in the workspace `rust-toolchain.toml`).

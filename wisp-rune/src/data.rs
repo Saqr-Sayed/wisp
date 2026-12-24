@@ -6,13 +6,15 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use chrono::{Datelike, Local, TimeZone};
 use rune::task;
 use rune::AppHandle;
+use rune_notify::Notification;
 use tokio::sync::mpsc::{self, UnboundedSender};
 use wisp_core::db::LogEntry;
 
 use crate::dbus_client::{CategoryInfo, DataClient};
+use crate::i18n::{self, Lang};
 use crate::logic::dates;
 use crate::logic::format::event_duration;
-use crate::logic::limits::{evaluate_limits, DayLog};
+use crate::logic::limits::{evaluate_limits, should_notify, DayLog};
 use crate::logic::overview::{
     compute_overview, ColumnData, ComputedOverview, OverviewPeriod,
 };
@@ -94,6 +96,39 @@ impl BannerItem {
     }
 }
 
+/// Localized "limit exceeded" message shared by the banner and desktop notification.
+pub fn banner_message(lang: Lang, b: &BannerItem) -> String {
+    let target = if b.kind == "category" {
+        i18n::category_label(lang, &b.target)
+    } else {
+        b.label.clone()
+    };
+    i18n::tf(
+        lang,
+        "app.banner.exceeded",
+        &[("target", &target), ("minutes", &format!("{:.0}", b.minutes))],
+    )
+}
+
+/// Limit alerts that are due, updating the per-key 10-minute throttle table.
+pub fn due_limit_notifications(
+    banners: &[BannerItem],
+    lang: Lang,
+    last_sent: &mut HashMap<String, i64>,
+    now_ms: i64,
+) -> Vec<(String, String)> {
+    let mut due = Vec::new();
+    for b in banners {
+        let key = b.key();
+        let last = last_sent.get(&key).copied().unwrap_or(0);
+        if should_notify(last, now_ms) {
+            last_sent.insert(key.clone(), now_ms);
+            due.push((key, banner_message(lang, b)));
+        }
+    }
+    due
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
     pub now: i64,
@@ -116,6 +151,8 @@ pub struct Snapshot {
     pub archived: Vec<(String, String)>,
     pub name_overrides: Vec<(String, String)>,
     pub site_overrides: Vec<(String, String)>,
+    pub login_item_enabled: bool,
+    pub login_item_supported: bool,
 }
 
 #[derive(Debug)]
@@ -146,6 +183,7 @@ pub enum Command {
     Archive(String, String),
     Unarchive(String, String),
     RenameSeries(String, String),
+    SetLoginItem(bool),
 }
 
 impl Command {
@@ -180,6 +218,9 @@ impl Command {
             Command::Archive(kind, target) => client.archive_target(&kind, &target).await,
             Command::Unarchive(kind, target) => client.unarchive_target(&kind, &target).await,
             Command::RenameSeries(old, new) => client.rename_series(&old, &new).await,
+            Command::SetLoginItem(enabled) => {
+                let _ = rune::set_login_item(enabled);
+            }
         }
     }
 }
@@ -188,6 +229,13 @@ fn now_secs() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn now_millis() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
 }
 
@@ -479,6 +527,8 @@ pub async fn fetch_snapshot(
         archived,
         name_overrides,
         site_overrides,
+        login_item_enabled: false,
+        login_item_supported: false,
     }
 }
 
@@ -520,6 +570,8 @@ pub fn spawn_worker(handle: AppHandle<State>, initial_spec: QuerySpec) -> Unboun
             timer.tick().await;
 
             let mut first = true;
+            let mut notified_once = false;
+            let mut last_notified: HashMap<String, i64> = HashMap::new();
             loop {
                 if !first {
                     tokio::select! {
@@ -535,11 +587,29 @@ pub fn spawn_worker(handle: AppHandle<State>, initial_spec: QuerySpec) -> Unboun
                 }
                 first = false;
                 if let Some(current) = &spec {
-                    let snap = fetch_snapshot(&client, current, &mut cache).await;
+                    let mut snap = fetch_snapshot(&client, current, &mut cache).await;
+                    let login = rune::login_item_status();
+                    snap.login_item_enabled = login.is_enabled();
+                    snap.login_item_supported = login.is_supported();
+                    let lang = i18n::resolve_lang(&snap.lang_setting);
+                    // Match Tauri: the initial load is quiet; alerts fire on later refreshes.
+                    let due = if notified_once {
+                        due_limit_notifications(&snap.banners, lang, &mut last_notified, now_millis())
+                    } else {
+                        Vec::new()
+                    };
+                    notified_once = true;
                     handle.update(move |s, tx| {
                         s.apply_snapshot(snap);
                         tx.instant();
                     });
+                    for (key, body) in due {
+                        let notification = Notification::new(format!("limit:{key}"), "Wisp")
+                            .body(body)
+                            .group("limits")
+                            .sound(true);
+                        rune_notify::post(&notification);
+                    }
                 }
             }
         });
@@ -827,6 +897,8 @@ pub fn demo_snapshot(lang_en: bool, view: View, period: Period, group: GroupBy) 
         archived: vec![("app".into(), "slack".into())],
         name_overrides: vec![("code".into(), "VS Code".into())],
         site_overrides: vec![("github.com".into(), "GitHub".into())],
+        login_item_enabled: false,
+        login_item_supported: true,
     }
 }
 
@@ -854,5 +926,39 @@ mod tests {
         };
         let snap = fetch_snapshot(&client, &spec, &mut HeavyCache::default()).await;
         assert_eq!(snap.lang_setting, "en");
+    }
+
+    #[test]
+    fn limit_notifications_are_localized_and_throttled() {
+        let banners = vec![BannerItem {
+            kind: "site".into(),
+            target: "youtube.com".into(),
+            label: "YouTube".into(),
+            minutes: 75.0,
+        }];
+        let mut last = HashMap::new();
+        let now = 1_000_000i64;
+        let first = due_limit_notifications(&banners, Lang::En, &mut last, now);
+        assert_eq!(first.len(), 1);
+        assert!(first[0].1.contains("YouTube"));
+        assert!(first[0].1.contains("75"));
+        assert!(due_limit_notifications(&banners, Lang::En, &mut last, now + 5 * 60_000).is_empty());
+        assert!(due_limit_notifications(&banners, Lang::En, &mut last, now + 10 * 60_000).is_empty());
+        assert_eq!(
+            due_limit_notifications(&banners, Lang::En, &mut last, now + 10 * 60_000 + 1).len(),
+            1
+        );
+
+        let category = vec![BannerItem {
+            kind: "category".into(),
+            target: "media".into(),
+            label: "media".into(),
+            minutes: 120.0,
+        }];
+        let mut last_ar = HashMap::new();
+        let msg = due_limit_notifications(&category, Lang::Ar, &mut last_ar, now);
+        assert_eq!(msg.len(), 1);
+        assert!(msg[0].1.contains("وسائط"));
+        assert!(msg[0].1.contains("120"));
     }
 }

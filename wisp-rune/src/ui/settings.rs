@@ -963,12 +963,59 @@ pub fn page(s: &State, p: Palette, lang: Lang) -> El {
                     .color(p.ink_muted),
             )
             .child(segmented("theme", &theme_options, &s.theme_setting, p));
-        let general_row = row()
+        let startup_col = s.snapshot.login_item_supported.then(|| {
+            let on = s.snapshot.login_item_enabled;
+            let toggle = el()
+                .key("settings-startup")
+                .role("switch")
+                .label(t(lang, "settings.startup.label"))
+                .checked(on)
+                .focusable(true)
+                .press_on_return()
+                .cursor(Cursor::Pointer)
+                .size(46.0, 26.0)
+                .radius(13.0)
+                .fill(if on { p.accent } else { p.surface_soft })
+                .border(1.0, if on { p.accent } else { p.border })
+                .on_press(|s: &mut State| s.set_login_item(!s.snapshot.login_item_enabled))
+                .child(
+                    el().key("settings-startup-knob")
+                        .size(20.0, 20.0)
+                        .radius(10.0)
+                        .absolute(if on { 23.0 } else { 3.0 }, 3.0)
+                        .fill(if on { p.accent_ink } else { p.ink_muted })
+                        .shadow(1.0, 2.0, p.shadow),
+                );
+            col()
+                .gap(6.0)
+                .child(
+                    text(t(lang, "settings.startup.label"))
+                        .font(common::style(13.0, 700.0))
+                        .color(p.ink_muted),
+                )
+                .child(
+                    row()
+                        .items_center()
+                        .gap(10.0)
+                        .child(toggle)
+                        .child(
+                            text(t(lang, "settings.startup.hint"))
+                                .font(common::style(12.5, 500.0))
+                                .color(p.ink_muted)
+                                .max_w(230.0)
+                                .wrap(),
+                        ),
+                )
+        });
+        let mut general_row = row()
             .w_full()
             .gap(36.0)
             .items_start()
             .child(language_col)
             .child(theme_col);
+        if let Some(startup_col) = startup_col {
+            general_row = general_row.child(startup_col);
+        }
         section(
             p,
             t(lang, "settings.section.general"),
