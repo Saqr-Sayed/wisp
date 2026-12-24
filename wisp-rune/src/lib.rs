@@ -1,0 +1,514 @@
+//! Wisp's native Rune frontend: rose palette, Arabic-first RTL, daemon data with
+//! local SQLite fallback.
+
+pub mod data;
+pub mod dbus_client;
+pub mod i18n;
+pub mod logic;
+pub mod theme;
+mod ui;
+
+use std::collections::{HashMap, HashSet};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use rune::{App, AppSpec, KeyEvent, TextEdit, Tx};
+use tokio::sync::mpsc::UnboundedSender;
+
+use crate::data::{BannerItem, Command, QuerySpec, Snapshot, WorkerMsg};
+use crate::dbus_client::CategoryInfo;
+use crate::i18n::Lang;
+use crate::logic::dates;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum View {
+    #[default]
+    Overview,
+    Analysis,
+    Timeline,
+    Settings,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Period {
+    #[default]
+    Day,
+    Week,
+    Month,
+}
+
+impl Period {
+    pub fn key(self) -> &'static str {
+        match self {
+            Period::Day => "day",
+            Period::Week => "week",
+            Period::Month => "month",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GroupBy {
+    #[default]
+    Category,
+    App,
+    Site,
+    Series,
+}
+
+impl GroupBy {
+    pub fn key(self) -> &'static str {
+        match self {
+            GroupBy::Category => "category",
+            GroupBy::App => "app",
+            GroupBy::Site => "site",
+            GroupBy::Series => "series",
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        self.key()
+    }
+
+    pub fn tab_label_key(self) -> &'static str {
+        match self {
+            GroupBy::Category => "analysis.tab.category",
+            GroupBy::App => "analysis.tab.app",
+            GroupBy::Site => "analysis.tab.site",
+            GroupBy::Series => "analysis.tab.content",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ListsTab {
+    #[default]
+    Apps,
+    Sites,
+}
+
+pub struct State {
+    pub view: View,
+    pub period: Period,
+    pub selected_day: i64,
+    pub week_offset: i64,
+    pub group: GroupBy,
+    pub searched: TextEdit,
+    pub snapshot: Snapshot,
+    pub loading: bool,
+    pub lang_setting: String,
+    pub theme_setting: String,
+    pub expanded_id: Option<i64>,
+    pub dismissed_banners: HashSet<String>,
+    pub worker_tx: Option<UnboundedSender<WorkerMsg>>,
+    // Settings form state.
+    pub lists_tab: ListsTab,
+    pub settings_search: TextEdit,
+    pub add_cat_name: TextEdit,
+    pub add_cat_color: TextEdit,
+    pub cat_edits: HashMap<String, TextEdit>,
+    pub member_edits: HashMap<String, TextEdit>,
+    pub member_site: HashSet<String>,
+    pub open_members: Option<i64>,
+    pub row_edits: HashMap<String, TextEdit>,
+    pub archived_open: bool,
+    // Analysis content tree state.
+    pub collapsed_series: HashSet<String>,
+    pub editing_series: Option<String>,
+    pub series_edit: TextEdit,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        Self {
+            view: View::Overview,
+            period: Period::Day,
+            selected_day: dates::start_of_day(now),
+            week_offset: 0,
+            group: GroupBy::Category,
+            searched: TextEdit::default(),
+            snapshot: Snapshot::default(),
+            loading: true,
+            lang_setting: "auto".into(),
+            theme_setting: "system".into(),
+            expanded_id: None,
+            dismissed_banners: HashSet::new(),
+            worker_tx: None,
+            lists_tab: ListsTab::Apps,
+            settings_search: TextEdit::default(),
+            add_cat_name: TextEdit::default(),
+            add_cat_color: TextEdit::default(),
+            cat_edits: HashMap::new(),
+            member_edits: HashMap::new(),
+            member_site: HashSet::new(),
+            open_members: None,
+            row_edits: HashMap::new(),
+            archived_open: false,
+            collapsed_series: HashSet::new(),
+            editing_series: None,
+            series_edit: TextEdit::default(),
+        }
+    }
+}
+
+impl State {
+    pub fn lang(&self) -> Lang {
+        i18n::resolve_lang(&self.lang_setting)
+    }
+
+    pub fn query_spec(&self) -> QuerySpec {
+        QuerySpec {
+            period: self.period,
+            selected_day: self.selected_day,
+            week_offset: self.week_offset,
+            group: self.group,
+            query: self.searched.text.clone(),
+        }
+    }
+
+    pub fn refresh(&self) {
+        if let Some(tx) = &self.worker_tx {
+            let _ = tx.send(WorkerMsg::Refresh(self.query_spec()));
+        }
+    }
+
+    pub fn mutate(&self, cmd: Command) {
+        if let Some(tx) = &self.worker_tx {
+            let _ = tx.send(WorkerMsg::Mutate(cmd));
+        }
+    }
+
+    pub fn apply_snapshot(&mut self, snap: Snapshot) {
+        self.lang_setting = snap.lang_setting.clone();
+        self.theme_setting = snap.theme_setting.clone();
+        self.snapshot = snap;
+        self.loading = false;
+    }
+
+    pub fn active_banners(&self, lang: Lang) -> Vec<(String, BannerItem)> {
+        self.snapshot
+            .banners
+            .iter()
+            .filter(|b| !self.dismissed_banners.contains(&b.key()))
+            .map(|b| {
+                let target = if b.kind == "category" {
+                    i18n::category_label(lang, &b.target)
+                } else {
+                    b.label.clone()
+                };
+                let label = i18n::tf(
+                    lang,
+                    "app.banner.exceeded",
+                    &[("target", &target), ("minutes", &format!("{:.0}", b.minutes))],
+                );
+                (b.key(), BannerItem { label, ..b.clone() })
+            })
+            .collect()
+    }
+
+    pub fn toggle_settings(&mut self) {
+        self.view = if self.view == View::Settings {
+            View::Overview
+        } else {
+            View::Settings
+        };
+    }
+
+    pub fn switch_view(&mut self, view: View) {
+        self.view = view;
+    }
+
+    pub fn select_period(&mut self, period: Period) {
+        if self.period != period {
+            self.period = period;
+            self.refresh();
+        }
+    }
+
+    pub fn select_day(&mut self, index: usize) {
+        if let Some(&mid) = dates::days_of_week(self.week_offset).get(index) {
+            self.selected_day = mid;
+            self.refresh();
+        }
+    }
+
+    pub fn nav_prev(&mut self) {
+        match self.period {
+            Period::Day | Period::Week => self.week_offset += 1,
+            Period::Month => {
+                self.selected_day = dates::start_of_day(self.selected_day - 365 * 86400);
+            }
+        }
+        self.refresh();
+    }
+
+    pub fn nav_next(&mut self) {
+        match self.period {
+            Period::Day | Period::Week => self.week_offset = (self.week_offset - 1).max(0),
+            Period::Month => {
+                self.selected_day = dates::start_of_day(self.selected_day + 365 * 86400);
+            }
+        }
+        self.refresh();
+    }
+
+    pub fn set_group(&mut self, group: GroupBy) {
+        if self.group != group {
+            self.group = group;
+            self.refresh();
+        }
+    }
+
+    pub fn set_lang(&mut self, value: &str) {
+        self.lang_setting = value.to_string();
+        self.mutate(Command::SetLang(value.to_string()));
+    }
+
+    pub fn set_theme(&mut self, value: &str) {
+        self.theme_setting = value.to_string();
+        self.mutate(Command::SetTheme(value.to_string()));
+    }
+
+    pub fn dismiss_banners(&mut self) {
+        for b in &self.snapshot.banners {
+            self.dismissed_banners.insert(b.key());
+        }
+    }
+
+    pub fn category_custom_color(&self, category: &str, dark: bool) -> rune::Color {
+        let _ = dark;
+        let color = self
+            .snapshot
+            .categories
+            .iter()
+            .find(|c| c.name == category)
+            .map(|c| c.color.as_str());
+        theme::category_color(category, dark, color)
+    }
+}
+
+/// Small helpers exposed to the UI page module.
+impl State {
+    pub fn category_for_key(&self, key: &str) -> Option<&CategoryInfo> {
+        self.snapshot.categories.iter().find(|c| c.name == key)
+    }
+
+    pub fn limit_for(&self, kind: &str, target: &str) -> Option<i64> {
+        self.snapshot
+            .limits
+            .iter()
+            .find(|(t, k, _)| t == target && k == kind)
+            .map(|(_, _, m)| *m)
+    }
+
+    pub fn row_is_ignored(&self, kind: &str, target: &str) -> bool {
+        let target_cmp = if kind == "site" {
+            target.to_ascii_lowercase()
+        } else {
+            target.to_string()
+        };
+        self.snapshot.ignored.iter().any(|(k, t)| {
+            k == kind && (if kind == "site" { t.to_ascii_lowercase() } else { t.clone() }) == target_cmp
+        })
+    }
+
+    pub fn row_is_archived(&self, kind: &str, target: &str) -> bool {
+        self.snapshot
+            .archived
+            .iter()
+            .any(|(k, t)| k == kind && t.eq_ignore_ascii_case(target))
+    }
+}
+
+fn now_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    if ev.is_command(',') {
+        s.toggle_settings();
+        tx.instant();
+        return true;
+    }
+    false
+}
+
+const FONTS: &[&[u8]] = &[
+    include_bytes!("../assets/fonts/Cairo-Regular.ttf"),
+    include_bytes!("../assets/fonts/Cairo-Medium.ttf"),
+    include_bytes!("../assets/fonts/Cairo-Bold.ttf"),
+    include_bytes!("../assets/fonts/Cairo-Black.ttf"),
+];
+
+fn seed_scene(s: &mut State, view: View, period: Period, group: GroupBy, en: bool, theme: &str) {
+    let now = now_secs();
+    s.view = view;
+    s.period = period;
+    s.group = group;
+    s.selected_day = dates::start_of_day(now);
+    s.week_offset = 0;
+    s.searched = TextEdit::default();
+    s.snapshot = data::demo_snapshot(en, view, period, group);
+    s.lang_setting = if en { "en".into() } else { "ar".into() };
+    s.theme_setting = theme.into();
+    s.loading = false;
+    s.expanded_id = None;
+    s.dismissed_banners.clear();
+    s.editing_series = None;
+    s.archived_open = false;
+}
+
+fn scene_overview(s: &mut State) {
+    seed_scene(s, View::Overview, Period::Day, GroupBy::Category, false, "light");
+}
+fn scene_overview_week(s: &mut State) {
+    seed_scene(s, View::Overview, Period::Week, GroupBy::Category, false, "light");
+}
+fn scene_overview_month(s: &mut State) {
+    seed_scene(s, View::Overview, Period::Month, GroupBy::Category, false, "light");
+}
+fn scene_analysis(s: &mut State) {
+    seed_scene(s, View::Analysis, Period::Day, GroupBy::Category, false, "light");
+}
+fn scene_analysis_content(s: &mut State) {
+    seed_scene(s, View::Analysis, Period::Day, GroupBy::Series, false, "light");
+}
+fn scene_timeline(s: &mut State) {
+    seed_scene(s, View::Timeline, Period::Day, GroupBy::Category, false, "light");
+}
+fn scene_settings(s: &mut State) {
+    seed_scene(s, View::Settings, Period::Day, GroupBy::Category, false, "light");
+}
+fn scene_english(s: &mut State) {
+    seed_scene(s, View::Overview, Period::Week, GroupBy::Category, true, "light");
+}
+fn scene_dark(s: &mut State) {
+    seed_scene(s, View::Overview, Period::Day, GroupBy::Category, false, "dark");
+}
+
+pub fn app() -> App<State> {
+    rune::set_app_id("com.saqr.wisp.Rune");
+    let spec = AppSpec::<State> {
+        scenes: &[
+            ("overview", scene_overview),
+            ("overview-week", scene_overview_week),
+            ("overview-month", scene_overview_month),
+            ("analysis", scene_analysis),
+            ("analysis-content", scene_analysis_content),
+            ("timeline", scene_timeline),
+            ("settings", scene_settings),
+            ("english", scene_english),
+            ("dark", scene_dark),
+        ],
+        fonts: FONTS,
+        families: ("Cairo", "ui-monospace"),
+        on_key: Some(on_key),
+        ..AppSpec::new("Wisp", (1400.0, 900.0), State::default, ui::view)
+    };
+    let app = App::new(spec).strict_keys(true);
+    let handle = app.handle();
+    app.init(move || {
+        let mut state = State::default();
+        let tx = data::spawn_worker(handle.clone(), state.query_spec());
+        state.worker_tx = Some(tx);
+        state
+    })
+}
+
+pub fn run_app() {
+    app().run();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rune::{Env, Runtime};
+
+    #[test]
+    fn seeded_scene_has_data_and_banners() {
+        let mut s = State::default();
+        scene_overview(&mut s);
+        assert_eq!(s.view, View::Overview);
+        assert_eq!(s.lang(), Lang::Ar);
+        assert!(s.snapshot.overview.is_some());
+        assert!(!s.active_banners(Lang::Ar).is_empty());
+        assert!(!s.snapshot.logs.is_empty());
+    }
+
+    #[test]
+    fn navigation_and_period_changes_update_state() {
+        let mut s = State::default();
+        scene_overview(&mut s);
+        s.select_period(Period::Week);
+        assert_eq!(s.period, Period::Week);
+        s.nav_prev();
+        assert_eq!(s.week_offset, 1);
+        s.nav_next();
+        assert_eq!(s.week_offset, 0);
+        let s0 = s.selected_day;
+        s.select_period(Period::Month);
+        s.nav_prev();
+        assert!(s.selected_day < s0);
+        s.nav_next();
+        assert_eq!(s.selected_day, s0);
+    }
+
+    #[test]
+    fn rtl_header_and_pages_render_unique_keys_in_headless_runtime() {
+        let mut state = State::default();
+        scene_overview(&mut state);
+        let mut rt = Runtime::new(state, ui::view, (1400.0, 900.0), Env { system_dark: false, scale: 1.0 });
+        rt.frame(0.0);
+        let duplicates = rt.duplicate_keys();
+        assert!(duplicates.is_empty(), "duplicate keys: {duplicates:?}");
+        let (x, y) = rt.find("period-week").expect("period pill present");
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.period, Period::Week);
+        let (x, y) = rt.find("nav-settings").expect("gear present");
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(1.0 / 60.0);
+        assert_eq!(rt.state.view, View::Settings);
+    }
+
+    fn click(rt: &mut Runtime<State>, key: &str) {
+        let (x, y) = rt.find(key).unwrap_or_else(|| panic!("missing key {key}"));
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.frame(1.0 / 60.0);
+    }
+
+    #[test]
+    fn settings_members_language_and_timeline_expansion_work() {
+        let mut state = State::default();
+        scene_settings(&mut state);
+        let mut rt = Runtime::new(state, ui::view, (1400.0, 900.0), Env { system_dark: false, scale: 1.0 });
+        rt.frame(0.0);
+        click(&mut rt, "cat-members-1");
+        assert_eq!(rt.state.open_members, Some(1));
+        assert!(rt.duplicate_keys().is_empty());
+        click(&mut rt, "lang-en");
+        assert_eq!(rt.state.lang_setting, "en");
+        assert_eq!(rt.state.lang(), Lang::En);
+        rt.frame(1.0 / 60.0);
+        assert!(rt.duplicate_keys().is_empty());
+
+        let mut state = State::default();
+        scene_timeline(&mut state);
+        let mut rt = Runtime::new(state, ui::view, (1400.0, 900.0), Env { system_dark: true, scale: 1.0 });
+        rt.frame(0.0);
+        click(&mut rt, "log-1");
+        assert_eq!(rt.state.expanded_id, Some(1));
+        assert!(rt.duplicate_keys().is_empty());
+        click(&mut rt, "log-1");
+        assert_eq!(rt.state.expanded_id, None);
+    }
+}
