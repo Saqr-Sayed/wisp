@@ -9,12 +9,14 @@ use crate::{ListsTab, State, View};
 fn section(p: Palette, title: String, children: Vec<El>) -> El {
     let mut c = col()
         .w_full()
-        .padding(16.0)
-        .gap(10.0)
+        .padding(20.0)
+        .gap(12.0)
         .fill(p.surface)
         .border(1.0, p.border)
         .radius(14.0)
-        .child(text(title).font(common::style(14.0, 800.0)).color(p.ink));
+        .shadow(1.0, 2.0, p.shadow)
+        .shadow(2.0, 4.0, p.shadow)
+        .child(text(title).font(common::style(17.0, 900.0)).color(p.ink));
     for child in children {
         c = c.child(child);
     }
@@ -28,9 +30,9 @@ fn segmented(
     p: Palette,
 ) -> El {
     let mut group = row()
-        .gap(3.0)
-        .padding(3.0)
-        .radius(11.0)
+        .gap(2.0)
+        .padding(4.0)
+        .radius(999.0)
         .fill(p.surface_soft)
         .center_y();
     let prefix_owned = key_prefix.to_string();
@@ -67,7 +69,7 @@ fn map_field(
     };
     let value = stored.cloned().unwrap_or_default();
     let k = key.to_string();
-    let mut f = common::field(&value, p, 28.0)
+    let mut f = common::field(&value, p, 34.0)
         .key(key.to_string())
         .placeholder(placeholder.to_string(), p.ink_muted)
         .on_edit(move |s: &mut State| match map {
@@ -245,11 +247,11 @@ fn used_minutes(s: &State, kind: &str, target: &str) -> i64 {
 fn categories_section(s: &State, p: Palette, lang: Lang) -> El {
     let mut children = vec![
         text(t(lang, "settings.categories.hint"))
-            .font(common::style(11.5, 500.0))
+            .font(common::style(12.5, 500.0))
             .color(p.ink_muted)
             .wrap(),
         text(t(lang, "settings.categories.reclassifyNotice"))
-            .font(common::style(11.5, 700.0))
+            .font(common::style(12.5, 700.0))
             .color(p.danger)
             .wrap(),
     ];
@@ -259,7 +261,7 @@ fn categories_section(s: &State, p: Palette, lang: Lang) -> El {
         .gap(8.0)
         .center_y()
         .child(
-            common::field(&s.add_cat_name, p, 28.0)
+            common::field(&s.add_cat_name, p, 34.0)
                 .key("cat-add-name")
                 .placeholder(t(lang, "settings.categories.name"), p.ink_muted)
                 .on_edit(|s: &mut State| &mut s.add_cat_name)
@@ -267,7 +269,7 @@ fn categories_section(s: &State, p: Palette, lang: Lang) -> El {
                 .min_w(140.0),
         )
         .child(
-            common::field(&s.add_cat_color, p, 28.0)
+            common::field(&s.add_cat_color, p, 34.0)
                 .key("cat-add-color")
                 .dir(Direction::Ltr)
                 .placeholder("#8a7f6e", p.ink_muted)
@@ -297,8 +299,8 @@ fn categories_section(s: &State, p: Palette, lang: Lang) -> El {
             c.name.clone()
         };
         let swatch = el()
-            .size(22.0, 22.0)
-            .radius(6.0)
+            .size(26.0, 26.0)
+            .radius(8.0)
             .fill(parse_hex(&c.color).unwrap_or(p.accent))
             .shrink();
         let rename_key = format!("cat-rename-{id}");
@@ -309,7 +311,7 @@ fn categories_section(s: &State, p: Palette, lang: Lang) -> El {
             &rename_key,
             &display_name,
             p,
-            Some(150.0),
+            Some(160.0),
         )
         .key(rename_key)
         .on_submit(move |s: &mut State, _tx| save_cat_rename(s, id));
@@ -319,7 +321,7 @@ fn categories_section(s: &State, p: Palette, lang: Lang) -> El {
             &color_key,
             &c.color,
             p,
-            Some(96.0),
+            Some(104.0),
         )
         .dir(Direction::Ltr)
         .key(color_key)
@@ -336,13 +338,13 @@ fn categories_section(s: &State, p: Palette, lang: Lang) -> El {
         let mut top = row()
             .w_full()
             .center_y()
-            .gap(8.0)
+            .gap(10.0)
             .child(swatch)
             .child(
                 text(display_name)
-                    .font(common::style(13.0, 700.0))
+                    .font(common::style(14.0, 700.0))
                     .color(p.ink)
-                    .w(130.0)
+                    .w(140.0)
                     .shrink()
                     .truncate(),
             )
@@ -381,19 +383,19 @@ fn categories_section(s: &State, p: Palette, lang: Lang) -> El {
         let mut cat_col = col()
             .key(format!("cat-row-{id}"))
             .w_full()
-            .padding(8.0)
-            .gap(8.0)
-            .radius(10.0)
-            .fill(p.surface_soft.alpha(0.45))
+            .padding(12.0)
+            .gap(10.0)
+            .radius(12.0)
+            .fill(p.surface_soft.alpha(0.4))
             .child(top);
 
         if open {
             let mut member_panel = col()
                 .key(format!("cat-member-panel-{id}"))
                 .w_full()
-                .padding(10.0)
-                .gap(6.0)
-                .radius(8.0)
+                .padding(12.0)
+                .gap(8.0)
+                .radius(10.0)
                 .fill(p.surface)
                 .border(1.0, p.border);
             let members: Vec<(String, String)> = s
@@ -425,13 +427,13 @@ fn categories_section(s: &State, p: Palette, lang: Lang) -> El {
                                 .fill(p.surface_soft)
                                 .child(
                                     text(kind_label)
-                                        .font(common::style(10.0, 700.0))
+                                        .font(common::style(11.5, 700.0))
                                         .color(p.ink_muted),
                                 ),
                         )
                         .child(
                             text(target_show)
-                                .font(common::style(11.5, 600.0))
+                                .font(common::style(13.0, 600.0))
                                 .color(p.ink)
                                 .grow(1.0)
                                 .truncate(),
@@ -526,14 +528,14 @@ fn list_row(
         .child(
             text(target.to_string())
                 .dir(Direction::Ltr)
-                .font(common::style(10.5, 500.0))
+                .font(common::style(11.5, 500.0))
                 .color(p.ink_muted)
-                .max_w(280.0)
+                .max_w(300.0)
                 .truncate(),
         )
         .child(
             text(display.to_string())
-                .font(common::style(12.5, 700.0))
+                .font(common::style(14.0, 700.0))
                 .color(p.ink)
                 .grow(1.0)
                 .truncate(),
@@ -541,7 +543,7 @@ fn list_row(
     if ignored {
         top = top.child(
             text(t(lang, "settings.lists.ignored"))
-                .font(common::style(10.5, 700.0))
+                .font(common::style(12.0, 700.0))
                 .color(p.ink_muted),
         );
     }
@@ -682,7 +684,7 @@ fn list_row(
                     "settings.limits.used",
                     &[("used", &used.to_string()), ("max", &max.to_string())],
                 ))
-                .font(common::style(11.0, if used > max { 700.0 } else { 500.0 }))
+                .font(common::style(12.5, if used > max { 700.0 } else { 500.0 }))
                 .color(if used > max { p.danger } else { p.ink_muted }),
             )
             .child(
@@ -729,10 +731,10 @@ fn list_row(
     col()
         .key(format!("list-row-{kind}-{target}"))
         .w_full()
-        .padding(10.0)
-        .gap(6.0)
-        .radius(10.0)
-        .fill(p.surface_soft.alpha(if ignored { 0.25 } else { 0.45 }))
+        .padding(12.0)
+        .gap(8.0)
+        .radius(12.0)
+        .fill(p.surface_soft.alpha(if ignored { 0.25 } else { 0.4 }))
         .child(top)
         .child(actions1)
         .child(actions2)
@@ -741,9 +743,9 @@ fn list_row(
 fn lists_section(s: &State, p: Palette, lang: Lang) -> El {
     let is_apps = s.lists_tab == ListsTab::Apps;
     let tabs = row()
-        .gap(3.0)
-        .padding(3.0)
-        .radius(11.0)
+        .gap(2.0)
+        .padding(4.0)
+        .radius(999.0)
         .fill(p.surface_soft)
         .child(
             common::pill(
@@ -770,7 +772,7 @@ fn lists_section(s: &State, p: Palette, lang: Lang) -> El {
             }),
         );
 
-    let search = common::field(&s.settings_search, p, 30.0)
+    let search = common::field(&s.settings_search, p, 36.0)
         .key("settings-search")
         .placeholder(t(lang, "settings.lists.search"), p.ink_muted)
         .on_edit(|s: &mut State| &mut s.settings_search)
@@ -806,9 +808,9 @@ fn lists_section(s: &State, p: Palette, lang: Lang) -> El {
         };
         children.push(
             text(t(lang, key))
-                .font(common::style(12.0, 500.0))
+                .font(common::style(13.5, 500.0))
                 .color(p.ink_muted)
-                .padding(6.0),
+                .padding(8.0),
         );
     } else {
         for (id, display) in &filtered {
@@ -842,7 +844,7 @@ fn lists_section(s: &State, p: Palette, lang: Lang) -> El {
                 t(lang, "settings.lists.archivedSection"),
                 archived.len()
             ))
-            .font(common::style(11.5, 700.0))
+            .font(common::style(13.0, 700.0))
             .color(p.ink_muted),
         );
     children.push(el().w_full().h(1.0).fill(p.border));
@@ -851,7 +853,7 @@ fn lists_section(s: &State, p: Palette, lang: Lang) -> El {
         if archived.is_empty() {
             children.push(
                 text(t(lang, "settings.lists.emptyArchived"))
-                    .font(common::style(11.5, 500.0))
+                    .font(common::style(13.0, 500.0))
                     .color(p.ink_muted)
                     .padding(4.0),
             );
@@ -870,7 +872,7 @@ fn lists_section(s: &State, p: Palette, lang: Lang) -> El {
                         .fill(p.surface_soft.alpha(0.35))
                         .child(
                             text(target.clone())
-                                .font(common::style(11.5, 600.0))
+                                .font(common::style(13.0, 600.0))
                                 .color(p.ink)
                                 .grow(1.0)
                                 .truncate(),
@@ -906,28 +908,31 @@ pub fn page(s: &State, p: Palette, lang: Lang) -> El {
         .focusable(true)
         .press_on_return()
         .cursor(Cursor::Pointer)
-        .size(30.0, 30.0)
+        .size(34.0, 34.0)
         .center()
-        .radius(8.0)
+        .radius(10.0)
         .fill(p.surface)
         .border(1.0, p.border)
+        .shadow(1.0, 2.0, p.shadow)
         .hover_fill(p.surface_soft)
         .press_fill(p.border)
         .on_press(|s: &mut State| s.switch_view(View::Overview))
         .child(
             text("←")
                 .mirror_in_rtl()
-                .font(common::style(16.0, 700.0))
+                .font(common::style(17.0, 700.0))
                 .color(p.ink),
         );
     let header = row()
         .w_full()
+        .max_w(1060.0)
+        .self_center()
         .center_y()
-        .gap(10.0)
+        .gap(12.0)
         .child(back)
         .child(
             text(t(lang, "settings.title"))
-                .font(common::style(18.0, 800.0))
+                .font(common::style(22.0, 900.0))
                 .color(p.ink),
         );
 
@@ -946,7 +951,7 @@ pub fn page(s: &State, p: Palette, lang: Lang) -> El {
             .gap(6.0)
             .child(
                 text(t(lang, "settings.language.label"))
-                    .font(common::style(12.0, 700.0))
+                    .font(common::style(13.0, 700.0))
                     .color(p.ink_muted),
             )
             .child(segmented("lang", &lang_options, &s.lang_setting, p));
@@ -954,7 +959,7 @@ pub fn page(s: &State, p: Palette, lang: Lang) -> El {
             .gap(6.0)
             .child(
                 text(t(lang, "settings.section.theme"))
-                    .font(common::style(12.0, 700.0))
+                    .font(common::style(13.0, 700.0))
                     .color(p.ink_muted),
             )
             .child(segmented("theme", &theme_options, &s.theme_setting, p));
@@ -974,10 +979,12 @@ pub fn page(s: &State, p: Palette, lang: Lang) -> El {
     let body = col()
         .key("settings-body")
         .w_full()
+        .max_w(1060.0)
+        .self_center()
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: false })
-        .gap(14.0)
+        .gap(16.0)
         .padding(4.0)
         .child(general_panel)
         .child(categories_section(s, p, lang))

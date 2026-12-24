@@ -487,6 +487,26 @@ mod tests {
     }
 
     #[test]
+    fn overview_preview_links_open_analysis_and_timeline() {
+        let mut state = State::default();
+        scene_overview(&mut state);
+        let mut rt = Runtime::new(state, ui::view, (1400.0, 900.0), Env { system_dark: false, scale: 1.0 });
+        rt.frame(0.0);
+        assert!(rt.duplicate_keys().is_empty());
+        click(&mut rt, "ov-analysis-all");
+        assert_eq!(rt.state.view, View::Analysis);
+        assert_eq!(rt.state.group, GroupBy::Category);
+
+        let mut state = State::default();
+        scene_overview(&mut state);
+        let mut rt = Runtime::new(state, ui::view, (1400.0, 900.0), Env { system_dark: false, scale: 1.0 });
+        rt.frame(0.0);
+        click(&mut rt, "ov-log-8");
+        assert_eq!(rt.state.view, View::Timeline);
+        assert_eq!(rt.state.expanded_id, Some(8));
+    }
+
+    #[test]
     fn settings_members_language_and_timeline_expansion_work() {
         let mut state = State::default();
         scene_settings(&mut state);

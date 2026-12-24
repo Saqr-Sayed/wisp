@@ -33,10 +33,10 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .h_full()
         .max_w(1400.0)
         .self_center()
-        .px(18.0)
-        .pt(10.0)
-        .pb(12.0)
-        .gap(10.0)
+        .px(20.0)
+        .pt(12.0)
+        .pb(16.0)
+        .gap(12.0)
         .child(header(s, p, lang));
 
     let banners = s.active_banners(lang);
@@ -57,27 +57,28 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
 
 fn header(s: &State, p: Palette, lang: Lang) -> El {
     let brand = row()
-        .gap(8.0)
+        .key("brand")
+        .gap(9.0)
         .center_y()
         .child(
-            el().size(22.0, 22.0).center().child(
+            el().size(28.0, 28.0).center().child(
                 el()
-                    .size(15.0, 15.0)
-                    .radius(7.5)
-                    .border(2.4, p.accent)
-                    .child(el().size(4.0, 4.0).radius(2.0).fill(p.accent)),
+                    .size(19.0, 19.0)
+                    .radius(9.5)
+                    .border(3.0, p.accent)
+                    .child(el().size(5.0, 5.0).radius(2.5).fill(p.accent)),
             ),
         )
         .child(
             text(t(lang, "app.brand"))
-                .font(common::style(18.0, 900.0))
+                .font(common::style(20.0, 900.0))
                 .color(p.accent),
         );
 
     let mut period_group = row()
         .gap(2.0)
-        .padding(3.0)
-        .radius(12.0)
+        .padding(4.0)
+        .radius(999.0)
         .fill(p.surface_soft)
         .center_y();
     for period in [Period::Day, Period::Week, Period::Month] {
@@ -89,7 +90,7 @@ fn header(s: &State, p: Palette, lang: Lang) -> El {
         );
     }
 
-    let mut tabs = row().gap(3.0).center_y();
+    let mut tabs = row().gap(2.0).center_y();
     for (view, key, title_key) in [
         (View::Overview, "nav-overview", "overview.title"),
         (View::Analysis, "nav-analysis", "analysis.title"),
@@ -105,17 +106,17 @@ fn header(s: &State, p: Palette, lang: Lang) -> El {
                 .focusable(true)
                 .press_on_return()
                 .cursor(rune::Cursor::Pointer)
-                .px(11.0)
-                .py(5.0)
-                .radius(9.0)
-                .fill(if active { p.accent.alpha(0.14) } else { rune::Color::TRANSPARENT })
-                .hover_fill(p.surface_soft)
-                .press_fill(p.border)
+                .px(14.0)
+                .py(7.0)
+                .radius(999.0)
+                .fill(if active { p.ink } else { rune::Color::TRANSPARENT })
+                .hover_fill(if active { p.ink } else { p.surface_soft.alpha(0.65) })
+                .press_fill(if active { p.ink } else { p.surface_soft })
                 .on_press(move |s: &mut State| s.switch_view(view))
                 .child(
                     text(label)
-                        .font(common::style(12.5, if active { 800.0 } else { 600.0 }))
-                        .color(if active { p.accent } else { p.ink_muted }),
+                        .font(common::style(13.0, if active { 800.0 } else { 700.0 }))
+                        .color(if active { p.bg } else { p.ink_muted }),
                 ),
         );
     }
@@ -129,30 +130,45 @@ fn header(s: &State, p: Palette, lang: Lang) -> El {
         .focusable(true)
         .press_on_return()
         .cursor(rune::Cursor::Pointer)
-        .size(32.0, 32.0)
+        .size(36.0, 36.0)
         .center()
-        .radius(9.0)
+        .radius(10.0)
         .fill(if settings_active { p.accent } else { p.surface })
         .border(1.0, if settings_active { p.accent } else { p.border })
+        .shadow(1.0, 2.0, p.shadow)
         .hover_fill(if settings_active { p.accent.brightness(1.05) } else { p.surface_soft })
         .press_fill(p.border)
         .on_press(|s: &mut State| s.toggle_settings())
         .child(
             text("⚙")
-                .font(common::style(17.0, 500.0))
+                .font(common::style(18.0, 500.0))
                 .color(if settings_active { p.accent_ink } else { p.ink_muted }),
         );
+
+    let center = row()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(12.0)
+        .center_y()
+        .justify_center()
+        .child(period_group)
+        .child(tabs);
+    let trailing = row()
+        .w(170.0)
+        .shrink()
+        .center_y()
+        .child(el().grow(1.0))
+        .child(gear);
 
     row()
         .key("header")
         .w_full()
+        .h(52.0)
         .center_y()
-        .gap(12.0)
-        .child(brand)
-        .child(period_group)
-        .child(tabs)
-        .child(el().grow(1.0))
-        .child(gear)
+        .gap(8.0)
+        .child(row().w(170.0).shrink().center_y().child(brand))
+        .child(center)
+        .child(trailing)
 }
 
 fn banner_row(
@@ -172,12 +188,13 @@ fn banner_row(
                 .gap(8.0)
                 .fill(p.danger_soft)
                 .border(1.0, p.danger)
-                .radius(10.0)
-                .px(12.0)
-                .py(7.0)
+                .radius(12.0)
+                .px(14.0)
+                .py(9.0)
+                .shadow(1.0, 2.0, p.shadow)
                 .child(
                     text(msg)
-                        .font(common::style(12.5, 700.0))
+                        .font(common::style(13.5, 700.0))
                         .color(p.danger)
                         .grow(1.0)
                         .truncate(),

@@ -14,6 +14,7 @@ pub struct Palette {
     pub accent_ink: Color,
     pub danger: Color,
     pub danger_soft: Color,
+    pub shadow: Color,
 }
 
 pub fn palette(dark: bool) -> Palette {
@@ -29,6 +30,7 @@ pub fn palette(dark: bool) -> Palette {
             accent_ink: Color::srgb(0x1c1917),
             danger: Color::srgb(0xf87171),
             danger_soft: Color::srgb(0x3a1d1d),
+            shadow: Color::srgb(0x000000).alpha(0.32),
         }
     } else {
         Palette {
@@ -42,6 +44,7 @@ pub fn palette(dark: bool) -> Palette {
             accent_ink: Color::srgb(0xffffff),
             danger: Color::srgb(0xdc2626),
             danger_soft: Color::srgb(0xfef2f2),
+            shadow: Color::srgb(0xe94560).alpha(0.10),
         }
     }
 }

@@ -94,8 +94,8 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
     let title = t(lang, "analysis.title");
     let mut tabs = row()
         .gap(2.0)
-        .padding(3.0)
-        .radius(12.0)
+        .padding(4.0)
+        .radius(999.0)
         .fill(p.surface_soft)
         .center_y();
     for group in [GroupBy::Category, GroupBy::App, GroupBy::Site, GroupBy::Series] {
@@ -113,7 +113,8 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
         .w_full()
         .center_y()
         .gap(12.0)
-        .child(text(title).font(common::style(14.0, 800.0)).color(p.ink))
+        .child(text(title).font(common::style(18.0, 900.0)).color(p.ink))
+        .child(el().grow(1.0))
         .child(tabs);
 
     let content = if s.group == GroupBy::Series {
@@ -126,8 +127,8 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
         .key("analysis-card")
         .grow(1.0)
         .min_h(0.0)
-        .padding(16.0)
-        .gap(12.0)
+        .padding(22.0)
+        .gap(16.0)
         .child(head)
         .child(
             col()
@@ -136,7 +137,7 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
                 .grow(1.0)
                 .min_h(0.0)
                 .scroll(ScrollSpec { stick_bottom: false })
-                .gap(8.0)
+                .gap(10.0)
                 .child(content),
         )
 }
@@ -146,7 +147,7 @@ fn flat_bars(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
         return empty_state(&t(lang, "analysis.empty.data"), p);
     }
     let total: i64 = s.snapshot.report.iter().map(|(_, secs)| *secs).sum();
-    let mut list = col().w_full().gap(12.0).padding(8.0);
+    let mut list = col().w_full().gap(16.0).padding(6.0);
     for (key, secs) in &s.snapshot.report {
         let secs = (*secs).max(0);
         let label = if s.group == GroupBy::Category {
@@ -171,27 +172,28 @@ fn flat_bars(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
         };
         let bar = el()
             .w_frac(frac)
-            .h(9.0)
-            .radius(5.0)
+            .h(12.0)
+            .radius(999.0)
             .fill(color);
         let row = row()
             .key(format!("report-row-{key}"))
             .w_full()
             .center_y()
-            .gap(12.0)
+            .gap(14.0)
+            .py(2.0)
             .child(
                 text(label)
-                    .font(common::style(12.5, 600.0))
+                    .font(common::style(14.0, 700.0))
                     .color(p.ink)
-                    .w(150.0)
+                    .w(170.0)
                     .shrink()
                     .truncate(),
             )
             .child(
                 el()
                     .grow(1.0)
-                    .h(9.0)
-                    .radius(5.0)
+                    .h(12.0)
+                    .radius(999.0)
                     .fill(p.surface_soft)
                     .child(bar),
             )
@@ -201,9 +203,9 @@ fn flat_bars(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
                     format_duration(Some(secs)),
                     pct
                 ))
-                .font(common::style(11.5, 600.0))
+                .font(common::style(13.0, 600.0))
                 .color(p.ink_muted)
-                .w(150.0)
+                .w(160.0)
                 .shrink(),
             );
         list = list.child(row);
@@ -215,11 +217,11 @@ fn empty_state(msg: &str, p: Palette) -> El {
     col()
         .w_full()
         .grow(1.0)
-        .min_h(160.0)
+        .min_h(200.0)
         .center()
         .child(
             text(msg.to_string())
-                .font(common::style(13.0, 500.0))
+                .font(common::style(14.5, 500.0))
                 .color(p.ink_muted),
         )
 }
@@ -229,7 +231,7 @@ fn content_tree(s: &State, p: Palette, lang: Lang) -> El {
         return empty_state(&t(lang, "analysis.empty.episodes"), p);
     }
     let sections = aggregate_content(s);
-    let mut list = col().w_full().gap(16.0).padding(4.0);
+    let mut list = col().w_full().gap(20.0).padding(4.0);
     for (bucket, label_key) in SECTIONS {
         let items = sections.get(bucket).cloned().unwrap_or_default();
         let total: i64 = items.iter().map(|it| it.secs).sum();
@@ -240,7 +242,7 @@ fn content_tree(s: &State, p: Palette, lang: Lang) -> El {
             .gap(8.0)
             .child(
                 text(t(lang, label_key))
-                    .font(common::style(13.0, 800.0))
+                    .font(common::style(15.0, 900.0))
                     .color(p.ink),
             )
             .child(el().grow(1.0))
@@ -250,16 +252,16 @@ fn content_tree(s: &State, p: Palette, lang: Lang) -> El {
                     format_duration(Some(total)),
                     tf(lang, "analysis.section.items", &[("n", &items.len().to_string())])
                 ))
-                .font(common::style(11.0, 600.0))
+                .font(common::style(12.5, 600.0))
                 .color(p.ink_muted),
             );
-        let mut section = col().w_full().gap(6.0).child(header);
+        let mut section = col().w_full().gap(8.0).child(header);
         if items.is_empty() {
             section = section.child(
                 text(t(lang, "analysis.empty.data"))
-                    .font(common::style(11.5, 500.0))
+                    .font(common::style(13.5, 500.0))
                     .color(p.ink_muted)
-                    .padding(6.0),
+                    .padding(8.0),
             );
         }
         for item in &items {
@@ -274,26 +276,27 @@ fn content_tree(s: &State, p: Palette, lang: Lang) -> El {
                         .w_full()
                         .center_y()
                         .gap(8.0)
-                        .padding(6.0)
-                        .radius(8.0)
+                        .padding(9.0)
+                        .px(10.0)
+                        .radius(10.0)
                         .hover_fill(p.surface_soft)
                         .cursor(Cursor::Pointer)
                         .on_press(move |s: &mut State| search_for(s, &name))
                         .child(
                             text("–")
-                                .font(common::style(11.0, 500.0))
+                                .font(common::style(13.0, 500.0))
                                 .color(p.ink_muted),
                         )
                         .child(
                             text(item.name.clone())
-                                .font(common::style(12.5, 700.0))
+                                .font(common::style(14.0, 700.0))
                                 .color(p.ink)
                                 .grow(1.0)
                                 .truncate(),
                         )
                         .child(
                             text(format_duration(Some(item.secs.max(0))))
-                                .font(common::style(11.5, 600.0))
+                                .font(common::style(13.0, 600.0))
                                 .color(p.ink_muted),
                         ),
                 );
@@ -318,7 +321,7 @@ fn series_row(
     let bucket_owned = bucket.to_string();
     let item_name = item.name.clone();
     let chevron = text(if collapsed { "▸" } else { "▾" })
-        .font(common::style(12.0, 700.0))
+        .font(common::style(14.0, 700.0))
         .color(p.ink_muted)
         .key(format!("series-toggle-{bucket}-{}", item.name))
         .role("button")
@@ -337,14 +340,15 @@ fn series_row(
         .key(format!("series-head-{bucket}-{}", item.name))
         .w_full()
         .center_y()
-        .gap(8.0)
-        .padding(4.0)
-        .radius(8.0)
-        .fill(p.surface_soft.alpha(0.5))
+        .gap(10.0)
+        .padding(8.0)
+        .px(10.0)
+        .radius(10.0)
+        .fill(p.surface_soft.alpha(0.55))
         .child(chevron);
 
     if editing {
-        let input = common::field(&s.series_edit, p, 28.0)
+        let input = common::field(&s.series_edit, p, 34.0)
             .key(format!("series-input-{bucket}-{}", item.name))
             .placeholder(t(lang, "analysis.edit.seriesPlaceholder"), p.ink_muted)
             .grow(1.0)
@@ -382,7 +386,7 @@ fn series_row(
                     .on_press(move |s: &mut State| search_for(s, &name_for_search))
                     .child(
                         text(item.name.clone())
-                            .font(common::style(12.5, 700.0))
+                            .font(common::style(14.0, 700.0))
                             .color(p.ink),
                     ),
             )
@@ -415,12 +419,12 @@ fn series_row(
                 },
                 &[("n", &item.episodes.len().to_string())],
             ))
-            .font(common::style(10.5, 600.0))
+            .font(common::style(12.0, 600.0))
             .color(p.ink_muted),
         )
         .child(
             text(format_duration(Some(item.secs.max(0))))
-                .font(common::style(11.5, 700.0))
+                .font(common::style(13.0, 700.0))
                 .color(p.ink),
         );
 
@@ -430,8 +434,8 @@ fn series_row(
             .key(format!("series-eps-{bucket}-{}", item.name))
             .w_full()
             .gap(2.0)
-            .px(22.0)
-            .py(2.0);
+            .px(26.0)
+            .py(4.0);
         for (ep_name, ep_secs) in &item.episodes {
             let search_value = ep_name.clone();
             eps = eps.child(
@@ -440,21 +444,22 @@ fn series_row(
                     .w_full()
                     .center_y()
                     .gap(8.0)
-                    .padding(5.0)
-                    .radius(6.0)
+                    .padding(8.0)
+                    .px(10.0)
+                    .radius(8.0)
                     .hover_fill(p.surface_soft)
                     .cursor(Cursor::Pointer)
                     .on_press(move |s: &mut State| search_for(s, &search_value))
                     .child(
                         text(ep_name.clone())
-                            .font(common::style(11.5, 500.0))
+                            .font(common::style(13.0, 600.0))
                             .color(p.ink_muted)
                             .grow(1.0)
                             .truncate(),
                     )
                     .child(
                         text(format_duration(Some((*ep_secs).max(0))))
-                            .font(common::style(11.0, 600.0))
+                            .font(common::style(12.5, 600.0))
                             .color(p.ink_muted),
                     ),
             );

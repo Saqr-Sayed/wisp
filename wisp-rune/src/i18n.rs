@@ -56,6 +56,7 @@ fn parse(src: &str) -> HashMap<String, String> {
 pub fn t(lang: Lang, key: &str) -> String {
     match key {
         "app.banner.dismiss" => return if lang == Lang::Ar { "إخفاء" } else { "Dismiss" }.to_string(),
+        "app.viewAll" => return if lang == Lang::Ar { "عرض الكل" } else { "View all" }.to_string(),
         "timeline.now" => return if lang == Lang::Ar { "الآن" } else { "Now" }.to_string(),
         _ => {}
     }

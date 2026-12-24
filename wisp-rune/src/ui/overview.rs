@@ -2,13 +2,14 @@ use chrono::{Datelike, Local, TimeZone};
 use rune::{Color, Cursor, El, ScrollSpec, col, el, row, text};
 
 use super::common;
-use crate::i18n::{t, tf, Lang};
+use crate::data::TimelineRow;
+use crate::i18n::{category_label, event_label, t, tf, Lang};
 use crate::logic::dates;
-use crate::logic::format::format_duration;
+use crate::logic::format::{event_duration, format_duration};
 use crate::theme::Palette;
-use crate::{Period, State};
+use crate::{GroupBy, Period, State, View};
 
-const CHART_H: f32 = 140.0;
+const CHART_H: f32 = 175.0;
 
 fn week_title(s: &State, lang: Lang) -> String {
     if s.week_offset == 0 {
@@ -85,13 +86,14 @@ fn nav_button(key: &'static str, glyph: &str, enabled: bool, p: Palette, prev: b
     let label = if prev { "previous" } else { "next" };
     let base = el()
         .key(key)
-        .size(28.0, 28.0)
+        .size(32.0, 32.0)
         .center()
-        .radius(8.0)
+        .radius(10.0)
         .fill(if enabled { p.surface_soft } else { Color::TRANSPARENT })
         .border(1.0, if enabled { p.border } else { Color::TRANSPARENT });
     let glyph = text(glyph.to_string())
-        .font(common::style(16.0, 700.0))
+        .mirror_in_rtl()
+        .font(common::style(18.0, 700.0))
         .color(if enabled { p.ink } else { p.ink_muted.alpha(0.35) });
     if enabled {
         base.key(key)
@@ -132,11 +134,11 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
     let head = row()
         .w_full()
         .center_y()
-        .gap(10.0)
-        .child(text(title).font(common::style(14.0, 800.0)).color(p.ink))
+        .gap(12.0)
+        .child(text(title).font(common::style(18.0, 900.0)).color(p.ink))
         .child(
             text(range)
-                .font(common::style(12.0, 700.0))
+                .font(common::style(13.0, 700.0))
                 .color(p.ink_muted),
         )
         .child(el().grow(1.0))
@@ -165,9 +167,9 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
     };
 
     let cards = col()
-        .w(210.0)
+        .w(232.0)
         .shrink()
-        .gap(10.0)
+        .gap(12.0)
         .child(mini_card(
             card1_label,
             ov.card1_total,
@@ -185,21 +187,30 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
             p,
         ));
 
-    let _ = dark;
     let chart = chart(s, ov, ov.avg_line_secs, p, lang);
 
     let body = row()
         .w_full()
-        .gap(20.0)
+        .gap(24.0)
         .items_start()
         .child(cards)
         .child(chart);
 
     let card = common::panel(p)
         .key("overview-card")
-        .padding(18.0)
+        .padding(20.0)
+        .shrink()
         .child(head)
         .child(body);
+
+    let lower = row()
+        .w_full()
+        .h(420.0)
+        .shrink()
+        .gap(14.0)
+        .items_stretch()
+        .child(analysis_summary(s, p, lang, dark))
+        .child(timeline_preview(s, p, lang, dark));
 
     col()
         .key("overview-page")
@@ -207,7 +218,14 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec { stick_bottom: false })
-        .child(card)
+        .child(
+            col()
+                .key("overview-content")
+                .w_full()
+                .gap(14.0)
+                .child(card)
+                .child(lower),
+        )
 }
 
 fn mini_card(
@@ -220,19 +238,19 @@ fn mini_card(
 ) -> El {
     col()
         .w_full()
-        .padding(10.0)
-        .gap(2.0)
+        .padding(14.0)
+        .gap(4.0)
         .fill(p.surface_soft)
-        .radius(10.0)
-        .child(text(label).font(common::style(11.0, 700.0)).color(p.ink_muted))
+        .radius(12.0)
+        .child(text(label).font(common::style(12.5, 700.0)).color(p.ink_muted))
         .child(
             text(format_duration(Some(total.max(0))))
-                .font(common::style(24.0, 900.0))
+                .font(common::style(30.0, 900.0))
                 .color(total_color),
         )
         .child(
             text(format!("{avg_label} {}", format_duration(Some(avg.max(0)))))
-                .font(common::style(10.5, 600.0))
+                .font(common::style(12.0, 600.0))
                 .color(p.ink_muted),
         )
 }
@@ -257,7 +275,7 @@ fn chart(
         ticks.push(max_hours);
     }
     let plot_top = CHART_H;
-    let wrapper_h = CHART_H + 46.0;
+    let wrapper_h = CHART_H + 52.0;
 
     let mut chart_el = el().key("ov-chart").grow(1.0).min_w(0.0).h(wrapper_h);
 
@@ -279,14 +297,14 @@ fn chart(
         el().key("ov-avg")
             .absolute(0.0, avg_y)
             .w_full()
-            .h(1.5)
-            .fill(p.accent.alpha(0.8)),
+            .h(2.0)
+            .fill(p.accent.alpha(0.7)),
     );
 
     let bar_w = match s.period {
-        Period::Day => 22.0,
-        Period::Week => 30.0,
-        Period::Month => 22.0,
+        Period::Day => 28.0,
+        Period::Week => 40.0,
+        Period::Month => 26.0,
     };
 
     let period = s.period;
@@ -302,7 +320,7 @@ fn chart(
         };
         let bar_h = (((c.total_secs.max(0) as f32) / (max_hours as f32 * 3600.0)) * CHART_H)
             .round()
-            .max(3.0)
+            .max(4.0)
             .min(CHART_H);
         let over_h = (((c.over_secs.max(0) as f32) / (max_hours as f32 * 3600.0)) * CHART_H)
             .round()
@@ -310,15 +328,15 @@ fn chart(
         let mut bar = col()
             .w(bar_w)
             .h(bar_h)
-            .radius(6.0)
-            .fill(p.accent)
+            .radius(7.0)
+            .gradient(p.accent.brightness(1.08), p.accent)
             .items_stretch()
             .justify_start();
         if over_h > 0.0 {
             bar = bar.child(
                 el().w_full()
                     .h(over_h)
-                    .radius(6.0)
+                    .radius(7.0)
                     .fill(p.danger),
             );
         }
@@ -332,9 +350,10 @@ fn chart(
             .cursor(Cursor::Pointer)
             .grow(1.0)
             .h(wrapper_h)
-            .px(2.0)
+            .px(4.0)
+            .gap(4.0)
             .items_center()
-            .radius(10.0)
+            .radius(12.0)
             .fill(if c.is_selected { p.surface_soft } else { Color::TRANSPARENT })
             .hover_fill(p.surface_soft.alpha(0.7))
             .press_fill(p.surface_soft)
@@ -348,13 +367,13 @@ fn chart(
             )
             .child(
                 text(label)
-                    .font(common::style(10.5, if c.is_today { 800.0 } else { 600.0 }))
+                    .font(common::style(12.0, if c.is_today { 800.0 } else { 600.0 }))
                     .color(label_color),
             );
         if !sub.is_empty() {
             column = column.child(
                 text(sub)
-                    .font(common::style(10.5, if c.is_today { 800.0 } else { 500.0 }))
+                    .font(common::style(12.0, if c.is_today { 800.0 } else { 500.0 }))
                     .color(label_color),
             );
         }
@@ -363,14 +382,14 @@ fn chart(
     chart_el = chart_el.child(cols);
 
     let mut axis = col()
-        .w(28.0)
+        .w(32.0)
         .h(CHART_H)
         .justify_between()
         .items_end();
     for &h in ticks.iter().rev() {
         axis = axis.child(
             text(h.to_string())
-                .font(common::style(10.0, 500.0))
+                .font(common::style(11.5, 500.0))
                 .color(p.ink_muted),
         );
     }
@@ -378,8 +397,249 @@ fn chart(
     row()
         .grow(1.0)
         .min_w(0.0)
-        .gap(6.0)
+        .gap(8.0)
         .items_start()
         .child(chart_el)
         .child(axis)
+}
+
+fn panel_header(
+    title: String,
+    meta: String,
+    button_key: &'static str,
+    p: Palette,
+    lang: Lang,
+    on_all: impl Fn(&mut State) + 'static,
+) -> El {
+    row()
+        .w_full()
+        .center_y()
+        .gap(10.0)
+        .child(text(title).font(common::style(16.0, 900.0)).color(p.ink))
+        .child(text(meta).font(common::style(12.5, 600.0)).color(p.ink_muted))
+        .child(el().grow(1.0))
+        .child(
+            common::text_button(button_key, &t(lang, "app.viewAll"), p, false)
+                .on_press(move |s: &mut State| on_all(s)),
+        )
+}
+
+fn analysis_summary(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
+    let total: i64 = s.snapshot.ribbon.iter().map(|(_, secs)| (*secs).max(0)).sum();
+    let header = panel_header(
+        t(lang, "analysis.title"),
+        format_duration(Some(total)),
+        "ov-analysis-all",
+        p,
+        lang,
+        |s| {
+            s.switch_view(View::Analysis);
+            s.set_group(GroupBy::Category);
+        },
+    );
+
+    let mut body = col().w_full().gap(14.0).padding(2.0);
+    if s.snapshot.ribbon.is_empty() {
+        body = body.child(
+            text(t(lang, "analysis.empty.data"))
+                .font(common::style(13.5, 500.0))
+                .color(p.ink_muted)
+                .padding(12.0),
+        );
+    }
+    for (cat, secs) in s.snapshot.ribbon.iter().take(6) {
+        let secs = (*secs).max(0);
+        let frac = if total > 0 {
+            (secs as f32 / total as f32).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let pct = if total > 0 {
+            ((secs as f64 / total as f64) * 100.0).round() as i64
+        } else {
+            0
+        };
+        let color = s.category_custom_color(cat, dark);
+        body = body.child(
+            row()
+                .key(format!("ov-cat-{cat}"))
+                .w_full()
+                .center_y()
+                .gap(12.0)
+                .child(
+                    text(category_label(lang, cat))
+                        .font(common::style(14.0, 700.0))
+                        .color(p.ink)
+                        .w(130.0)
+                        .shrink()
+                        .truncate(),
+                )
+                .child(
+                    el()
+                        .grow(1.0)
+                        .h(10.0)
+                        .radius(999.0)
+                        .fill(p.surface_soft)
+                        .child(
+                            el()
+                                .w_frac(frac)
+                                .h(10.0)
+                                .radius(999.0)
+                                .fill(color),
+                        ),
+                )
+                .child(
+                    text(format!("{} · {}%", format_duration(Some(secs)), pct))
+                        .font(common::style(13.0, 600.0))
+                        .color(p.ink_muted)
+                        .w(132.0)
+                        .shrink(),
+                ),
+        );
+    }
+
+    common::panel(p)
+        .key("ov-analysis-panel")
+        .grow(3.0)
+        .min_w(0.0)
+        .min_h(0.0)
+        .gap(14.0)
+        .child(header)
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec { stick_bottom: false })
+                .child(body),
+        )
+}
+
+fn timeline_preview(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
+    let count_label = tf(
+        lang,
+        "timeline.eventCount",
+        &[("n", &s.snapshot.logs.len().to_string())],
+    );
+    let header = panel_header(
+        t(lang, "timeline.title"),
+        count_label,
+        "ov-timeline-all",
+        p,
+        lang,
+        |s| s.switch_view(View::Timeline),
+    );
+
+    let mut body = col().w_full().gap(3.0).padding(2.0);
+    if s.snapshot.logs.is_empty() {
+        body = body.child(
+            text(t(lang, "timeline.empty.events"))
+                .font(common::style(13.5, 500.0))
+                .color(p.ink_muted)
+                .padding(12.0),
+        );
+    }
+    for r in s.snapshot.logs.iter().rev().take(6) {
+        body = body.child(preview_row(r, p, lang, dark, s.snapshot.now, s));
+    }
+
+    common::panel(p)
+        .key("ov-timeline-panel")
+        .grow(2.0)
+        .min_w(0.0)
+        .min_h(0.0)
+        .gap(14.0)
+        .child(header)
+        .child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(ScrollSpec { stick_bottom: false })
+                .child(body),
+        )
+}
+
+fn preview_row(
+    r: &TimelineRow,
+    p: Palette,
+    lang: Lang,
+    dark: bool,
+    now: i64,
+    s: &State,
+) -> El {
+    let id = r.id;
+    let mut line = row()
+        .key(format!("ov-log-{id}"))
+        .w_full()
+        .center_y()
+        .gap(8.0)
+        .padding(8.0)
+        .radius(10.0)
+        .hover_fill(p.surface_soft)
+        .cursor(Cursor::Pointer)
+        .on_press(move |s: &mut State| {
+            s.expanded_id = Some(id);
+            s.switch_view(View::Timeline);
+        })
+        .child(
+            text(common::clock(r.start_time))
+                .font(common::style(12.5, 600.0))
+                .color(p.ink_muted)
+                .w(46.0)
+                .shrink(),
+        );
+
+    if r.is_system() {
+        line = line
+            .child(
+                el()
+                    .size(8.0, 8.0)
+                    .radius(4.0)
+                    .fill(p.ink_muted.alpha(0.4))
+                    .shrink(),
+            )
+            .child(
+                text(event_label(lang, &r.detail))
+                    .font(common::style(13.0, 600.0))
+                    .color(p.ink_muted)
+                    .grow(1.0)
+                    .truncate(),
+            );
+        if let Some(dur) = r.duration {
+            line = line.child(
+                text(format_duration(Some(dur.max(0))))
+                    .font(common::style(12.5, 600.0))
+                    .color(p.ink_muted)
+                    .w(68.0)
+                    .shrink(),
+            );
+        }
+    } else {
+        let color = s.category_custom_color(&r.category, dark);
+        let secs = event_duration(r.start_time, r.duration, now).max(0);
+        line = line
+            .child(el().size(8.0, 8.0).radius(4.0).fill(color).shrink())
+            .child(
+                text(r.app_label())
+                    .font(common::style(13.5, 700.0))
+                    .color(p.ink)
+                    .shrink(),
+            )
+            .child(
+                text(r.window_title.clone())
+                    .font(common::style(13.0, 500.0))
+                    .color(p.ink_muted)
+                    .grow(1.0)
+                    .truncate(),
+            )
+            .child(
+                text(format_duration(Some(secs)))
+                    .font(common::style(12.5, 600.0))
+                    .color(p.ink_muted)
+                    .w(68.0)
+                    .shrink(),
+            );
+    }
+    line
 }

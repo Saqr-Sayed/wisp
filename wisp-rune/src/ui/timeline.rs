@@ -9,14 +9,14 @@ use crate::State;
 
 fn badge(label: String, color: Color) -> El {
     el()
-        .px(7.0)
-        .py(2.0)
-        .radius(6.0)
+        .px(9.0)
+        .py(3.0)
+        .radius(999.0)
         .fill(color.alpha(0.16))
         .shrink()
         .child(
             text(label)
-                .font(common::style(10.5, 700.0))
+                .font(common::style(11.5, 700.0))
                 .color(color),
         )
 }
@@ -35,10 +35,10 @@ fn row_el(
     let mut entry = col()
         .key(row_key)
         .w_full()
-        .py(6.0)
-        .px(8.0)
-        .gap(4.0)
-        .radius(8.0)
+        .py(9.0)
+        .px(10.0)
+        .gap(6.0)
+        .radius(10.0)
         .fill(if expanded { p.surface_soft } else { Color::TRANSPARENT })
         .hover_fill(p.surface_soft)
         .cursor(Cursor::Pointer)
@@ -54,12 +54,12 @@ fn row_el(
     let mut line = row()
         .w_full()
         .center_y()
-        .gap(8.0)
+        .gap(10.0)
         .child(
             text(time)
-                .font(common::style(11.0, 500.0))
+                .font(common::style(12.5, 600.0))
                 .color(p.ink_muted)
-                .w(42.0)
+                .w(50.0)
                 .shrink(),
         );
 
@@ -69,7 +69,7 @@ fn row_el(
         if !r.window_title.is_empty() {
             line = line.child(
                 text(r.window_title.clone())
-                    .font(common::style(12.0, 600.0).italic())
+                    .font(common::style(13.5, 600.0).italic())
                     .color(p.ink)
                     .grow(1.0)
                     .truncate(),
@@ -80,9 +80,9 @@ fn row_el(
         if let Some(dur) = r.duration {
             line = line.child(
                 text(format_duration(Some(dur.max(0))))
-                    .font(common::style(11.0, 500.0))
+                    .font(common::style(12.5, 600.0))
                     .color(p.ink_muted)
-                    .w(70.0)
+                    .w(74.0)
                     .shrink(),
             );
         }
@@ -94,21 +94,21 @@ fn row_el(
             .child(badge(cat_label.clone(), color))
             .child(
                 text(r.app_label())
-                    .font(common::style(12.0, 700.0))
+                    .font(common::style(14.0, 700.0))
                     .color(p.ink)
                     .shrink(),
             );
         if !r.site.is_empty() {
             line = line.child(
                 text(r.site.clone())
-                    .font(common::style(11.0, 600.0))
+                    .font(common::style(12.5, 700.0))
                     .color(p.accent)
                     .shrink(),
             );
         }
         line = line.child(
             text(r.window_title.clone())
-                .font(common::style(12.0, 400.0))
+                .font(common::style(13.5, 500.0))
                 .color(p.ink_muted)
                 .grow(1.0)
                 .truncate(),
@@ -116,9 +116,9 @@ fn row_el(
         let secs = event_duration(r.start_time, r.duration, now).max(0);
         line = line.child(
             text(format_duration(Some(secs)))
-                .font(common::style(11.0, 500.0))
+                .font(common::style(12.5, 600.0))
                 .color(p.ink_muted)
-                .w(70.0)
+                .w(74.0)
                 .shrink(),
         );
     }
@@ -127,9 +127,9 @@ fn row_el(
     if expanded {
         let mut detail = col()
             .w_full()
-            .gap(2.0)
-            .padding(8.0)
-            .radius(8.0)
+            .gap(4.0)
+            .padding(12.0)
+            .radius(10.0)
             .fill(p.surface_soft);
         let start = common::clock(r.start_time);
         let end = r
@@ -186,7 +186,7 @@ fn row_el(
 
 fn detail_line(value: String, p: Palette) -> El {
     text(value)
-        .font(common::style(11.5, 500.0))
+        .font(common::style(13.0, 500.0))
         .color(p.ink_muted)
         .wrap()
 }
@@ -203,11 +203,11 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
     let head = row()
         .w_full()
         .center_y()
-        .gap(10.0)
-        .child(text(title).font(common::style(14.0, 800.0)).color(p.ink))
+        .gap(12.0)
+        .child(text(title).font(common::style(18.0, 900.0)).color(p.ink))
         .child(
             text(count_label)
-                .font(common::style(11.5, 600.0))
+                .font(common::style(13.0, 600.0))
                 .color(p.ink_muted),
         );
 
@@ -215,19 +215,19 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
         .key("timeline-card")
         .grow(1.0)
         .min_h(0.0)
-        .padding(16.0)
-        .gap(10.0)
+        .padding(20.0)
+        .gap(12.0)
         .child(head);
 
     if !s.snapshot.ribbon.is_empty() {
-        let mut ribbon = row().key("tl-ribbon").w_full().h(10.0).gap(3.0);
+        let mut ribbon = row().key("tl-ribbon").w_full().h(12.0).gap(3.0);
         for (cat, secs) in &s.snapshot.ribbon {
             let color = s.category_custom_color(cat, dark);
             ribbon = ribbon.child(
                 el().key(format!("rib-{cat}"))
                     .grow((*secs).max(1) as f32)
-                    .h(10.0)
-                    .radius(5.0)
+                    .h(12.0)
+                    .radius(6.0)
                     .fill(color),
             );
         }
@@ -235,8 +235,10 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
     }
 
     let mut search_row = row().w_full().gap(8.0).center_y().child(
-        common::field(&s.searched, p, 32.0)
+        common::field(&s.searched, p, 40.0)
             .key("tl-search")
+            .radius(999.0)
+            .px(16.0)
             .placeholder(t(lang, "timeline.searchPlaceholder"), p.ink_muted)
             .grow(1.0)
             .on_edit(|s: &mut State| &mut s.searched)
@@ -256,7 +258,7 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
     }
     card = card.child(search_row);
 
-    let mut list = col().key("tl-list").w_full().gap(2.0);
+    let mut list = col().key("tl-list").w_full().gap(3.0);
     if searching {
         if s.snapshot.search_results.is_empty() {
             list = list.child(empty_row(
@@ -310,10 +312,10 @@ fn empty_row(msg: String, p: Palette) -> El {
     col()
         .w_full()
         .center()
-        .min_h(160.0)
+        .min_h(200.0)
         .child(
             text(msg)
-                .font(common::style(12.5, 500.0))
+                .font(common::style(14.0, 500.0))
                 .color(p.ink_muted),
         )
 }
