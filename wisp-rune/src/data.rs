@@ -4,7 +4,6 @@ use std::collections::HashMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use chrono::{Datelike, Local, TimeZone};
-use rune::task;
 use rune::AppHandle;
 use rune_notify::Notification;
 use tokio::sync::mpsc::{self, UnboundedSender};
@@ -29,9 +28,11 @@ pub struct QuerySpec {
     pub week_offset: i64,
     pub group: GroupBy,
     pub query: String,
+    pub settings_open: bool,
+    pub analysis_open: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct TimelineRow {
     pub id: i64,
     pub event_type: String,
@@ -155,6 +156,47 @@ pub struct Snapshot {
     pub login_item_supported: bool,
 }
 
+impl Snapshot {
+    /// Whether two snapshots render identically. `now` only affects an ongoing
+    /// row's displayed duration, so skip redraws when the clock moved but
+    /// nothing visible changed.
+    pub fn same_visible_data(&self, other: &Snapshot) -> bool {
+        let same = self.lang_setting == other.lang_setting
+            && self.theme_setting == other.theme_setting
+            && self.limits == other.limits
+            && self.overview == other.overview
+            && self.report == other.report
+            && self.content == other.content
+            && self.logs == other.logs
+            && self.search_results == other.search_results
+            && self.ribbon == other.ribbon
+            && self.usage == other.usage
+            && self.banners == other.banners
+            && self.categories == other.categories
+            && self.members == other.members
+            && self.known_apps == other.known_apps
+            && self.known_sites == other.known_sites
+            && self.ignored == other.ignored
+            && self.archived == other.archived
+            && self.name_overrides == other.name_overrides
+            && self.site_overrides == other.site_overrides
+            && self.login_item_enabled == other.login_item_enabled
+            && self.login_item_supported == other.login_item_supported;
+        if !same {
+            return false;
+        }
+        self.now == other.now
+            || !(self.has_ongoing_row() || other.has_ongoing_row())
+    }
+
+    fn has_ongoing_row(&self) -> bool {
+        self.logs
+            .iter()
+            .chain(self.search_results.iter())
+            .any(|r| !r.is_system() && (r.duration.is_none() || r.end_time.is_none()))
+    }
+}
+
 #[derive(Debug)]
 pub enum WorkerMsg {
     Refresh(QuerySpec),
@@ -273,14 +315,55 @@ fn to_day_log(e: &LogEntry) -> DayLog {
     }
 }
 
-/// Heavy range cache keyed by year / history range, kept inside the worker thread.
+/// Worker-side cache: wide ranges stay as compact `DayLog`s, while
+/// settings-only data is fetched on demand and reused while polling.
 #[derive(Default)]
 pub struct HeavyCache {
     year_key: i32,
-    year: Vec<LogEntry>,
+    year: Vec<DayLog>,
     hist_from: i64,
     hist_to: i64,
-    hist: Vec<LogEntry>,
+    hist: Vec<DayLog>,
+    settings_loaded: bool,
+    settings_stale: bool,
+    settings_was_open: bool,
+    members: Vec<(i64, Vec<(String, String)>)>,
+    known_apps: Vec<(String, String)>,
+    known_sites: Vec<(String, String)>,
+    ignored: Vec<(String, String)>,
+    archived: Vec<(String, String)>,
+    name_overrides: Vec<(String, String)>,
+    site_overrides: Vec<(String, String)>,
+    report: Vec<(String, i64)>,
+    content: Vec<(String, String, String, i64)>,
+}
+
+impl HeavyCache {
+    pub fn invalidate_settings(&mut self) {
+        self.settings_stale = true;
+    }
+}
+
+async fn fetch_members(
+    client: &DataClient,
+    categories: &[CategoryInfo],
+) -> Vec<(i64, Vec<(String, String)>)> {
+    let mut tasks = tokio::task::JoinSet::new();
+    for c in categories {
+        let client = client.clone();
+        let id = c.id;
+        tasks.spawn(async move { (id, client.get_category_members(id).await) });
+    }
+    let mut by_id = HashMap::new();
+    while let Some(result) = tasks.join_next().await {
+        if let Ok((id, members)) = result {
+            by_id.insert(id, members);
+        }
+    }
+    categories
+        .iter()
+        .map(|c| (c.id, by_id.remove(&c.id).unwrap_or_default()))
+        .collect()
 }
 
 pub async fn fetch_snapshot(
@@ -311,62 +394,92 @@ pub async fn fetch_snapshot(
     let need_hist = cache.hist_from != h_from || cache.hist_to != h_to || cache.hist.is_empty();
     let need_month = spec.period == Period::Month;
     let need_now_month = spec.period == Period::Week;
-
-    let (limits, day, week) = tokio::join!(
-        client.get_limits(),
-        client.get_timeline(d_from, d_to),
-        client.get_timeline(w_from, w_to),
-    );
-
-    let year_cached = if need_year { Vec::new() } else { cache.year.clone() };
-    let hist_cached = if need_hist { Vec::new() } else { cache.hist.clone() };
-    let (month, now_month, year_new, hist_new) = tokio::join!(
-        async {
-            if need_month {
-                client.get_timeline(m_from, m_to).await
-            } else {
-                Vec::new()
-            }
-        },
-        async {
-            if need_now_month {
-                client.get_timeline(nm_from, nm_to).await
-            } else {
-                Vec::new()
-            }
-        },
-        async {
-            if need_year {
-                client.get_timeline(y_from, y_to).await
-            } else {
-                Vec::new()
-            }
-        },
-        async {
-            if need_hist {
-                client.get_timeline(h_from, h_to).await
-            } else {
-                Vec::new()
-            }
-        },
-    );
-    let year = if need_year {
-        cache.year_key = y_key;
-        cache.year = year_new.clone();
-        year_new
-    } else {
-        year_cached
+    let (a_from, a_to) = match spec.period {
+        Period::Day => (d_from, d_to),
+        Period::Week => (w_from, w_to),
+        Period::Month => (m_from, m_to),
     };
-    let history = if need_hist {
+
+    let query = spec.query.trim().to_string();
+    let (ranges, meta, analysis, search_entries) = tokio::join!(
+        async {
+            tokio::join!(
+                client.get_limits(),
+                client.get_timeline(d_from, d_to),
+                client.get_timeline(w_from, w_to),
+                async {
+                    if need_month {
+                        client.get_timeline(m_from, m_to).await
+                    } else {
+                        Vec::new()
+                    }
+                },
+                async {
+                    if need_now_month {
+                        client.get_timeline(nm_from, nm_to).await
+                    } else {
+                        Vec::new()
+                    }
+                },
+                async {
+                    if need_year {
+                        client.get_timeline(y_from, y_to).await
+                    } else {
+                        Vec::new()
+                    }
+                },
+                async {
+                    if need_hist {
+                        client.get_timeline(h_from, h_to).await
+                    } else {
+                        Vec::new()
+                    }
+                },
+            )
+        },
+        async {
+            tokio::join!(
+                client.get_setting("lang"),
+                client.get_setting("theme"),
+                client.get_categories(),
+            )
+        },
+        async {
+            if !spec.analysis_open {
+                return (Vec::new(), Vec::new());
+            }
+            match spec.group {
+                GroupBy::Series => (Vec::new(), client.get_content(a_from, a_to).await),
+                _ => (
+                    client.get_report(a_from, a_to, spec.group.id()).await,
+                    Vec::new(),
+                ),
+            }
+        },
+        async {
+            if query.is_empty() {
+                Vec::new()
+            } else {
+                client.search(&query).await
+            }
+        },
+    );
+    let (limits, day, week, month, now_month, year_new, hist_new) = ranges;
+    let (lang_setting, theme_setting, categories) = meta;
+    let (report_new, content_new) = analysis;
+    if need_year {
+        cache.year_key = y_key;
+        cache.year = year_new.iter().map(to_day_log).collect();
+    }
+    if need_hist {
         cache.hist_from = h_from;
         cache.hist_to = h_to;
-        cache.hist = hist_new.clone();
-        hist_new
-    } else {
-        hist_cached
-    };
+        cache.hist = hist_new.iter().map(to_day_log).collect();
+    }
 
     let day_logs: Vec<DayLog> = day.iter().map(to_day_log).collect();
+    let week_logs: Vec<DayLog> = week.iter().map(to_day_log).collect();
+    let now_month_logs: Vec<DayLog> = now_month.iter().map(to_day_log).collect();
     let over = evaluate_limits(&day_logs, &limits, now);
     let mut banners: Vec<BannerItem> = over
         .into_iter()
@@ -401,71 +514,58 @@ pub async fn fetch_snapshot(
         Period::Week => OverviewPeriod::Week,
         Period::Month => OverviewPeriod::Month,
     };
-    let as_day_logs = |v: &[LogEntry]| v.iter().map(to_day_log).collect::<Vec<_>>();
     let overview = compute_overview(
         logic_period,
         &days,
         sel_mid,
         today_mid,
-        &as_day_logs(&day),
-        &as_day_logs(&week),
-        &as_day_logs(&year),
-        &as_day_logs(&now_month),
-        &as_day_logs(&history),
-        &as_day_logs(&week),
+        &day_logs,
+        &week_logs,
+        &cache.year,
+        &now_month_logs,
+        &cache.hist,
+        &week_logs,
         &limits,
         now,
     );
 
-    let (a_from, a_to) = match spec.period {
-        Period::Day => (d_from, d_to),
-        Period::Week => (w_from, w_to),
-        Period::Month => (m_from, m_to),
-    };
-
-    let (
-        lang_setting,
-        theme_setting,
-        categories,
-        known_apps,
-        known_sites,
-        ignored,
-        archived,
-        name_overrides,
-        site_overrides,
-    ) = tokio::join!(
-        client.get_setting("lang"),
-        client.get_setting("theme"),
-        client.get_categories(),
-        client.get_known_apps(),
-        client.get_known_sites(),
-        client.list_ignored(),
-        client.list_archived(),
-        client.get_name_overrides(),
-        client.get_site_overrides(),
-    );
-    let mut members = Vec::with_capacity(categories.len());
-    for c in &categories {
-        members.push((c.id, client.get_category_members(c.id).await));
+    if spec.settings_open && !cache.settings_was_open {
+        cache.settings_stale = true;
+    }
+    cache.settings_was_open = spec.settings_open;
+    if spec.settings_open && (cache.settings_stale || !cache.settings_loaded) {
+        let (known_apps, known_sites, ignored, archived, name_overrides, site_overrides) = tokio::join!(
+            client.get_known_apps(),
+            client.get_known_sites(),
+            client.list_ignored(),
+            client.list_archived(),
+            client.get_name_overrides(),
+            client.get_site_overrides(),
+        );
+        let members = fetch_members(client, &categories).await;
+        cache.members = members;
+        cache.known_apps = known_apps;
+        cache.known_sites = known_sites;
+        cache.ignored = ignored;
+        cache.archived = archived;
+        cache.name_overrides = name_overrides;
+        cache.site_overrides = site_overrides;
+        cache.settings_loaded = true;
+        cache.settings_stale = false;
     }
 
-    let (report, content) = match spec.group {
-        GroupBy::Series => (Vec::new(), client.get_content(a_from, a_to).await),
-        _ => (
-            client.get_report(a_from, a_to, spec.group.id()).await,
-            Vec::new(),
-        ),
-    };
+    if spec.analysis_open {
+        cache.report = report_new.into_iter().map(|(k, s)| (k, s.max(0))).collect();
+        cache.content = content_new
+            .into_iter()
+            .map(|(b, s, n, secs)| (b, s, n, secs.max(0)))
+            .collect();
+    }
 
-    let search_results = match spec.query.trim() {
-        "" => Vec::new(),
-        q => client
-            .search(q)
-            .await
-            .iter()
-            .map(TimelineRow::from_entry)
-            .collect(),
-    };
+    let search_results: Vec<TimelineRow> = search_entries
+        .iter()
+        .map(TimelineRow::from_entry)
+        .collect();
 
     let period_entries: &[LogEntry] = match spec.period {
         Period::Day => &day,
@@ -512,21 +612,21 @@ pub async fn fetch_snapshot(
         theme_setting: if theme_setting.is_empty() { "system".into() } else { theme_setting },
         limits,
         overview: Some(overview),
-        report: report.into_iter().map(|(k, s)| (k, s.max(0))).collect(),
-        content: content.into_iter().map(|(b, s, n, secs)| (b, s, n, secs.max(0))).collect(),
+        report: cache.report.clone(),
+        content: cache.content.clone(),
         logs,
         search_results,
         ribbon,
         usage,
         banners,
         categories,
-        members,
-        known_apps,
-        known_sites,
-        ignored,
-        archived,
-        name_overrides,
-        site_overrides,
+        members: cache.members.clone(),
+        known_apps: cache.known_apps.clone(),
+        known_sites: cache.known_sites.clone(),
+        ignored: cache.ignored.clone(),
+        archived: cache.archived.clone(),
+        name_overrides: cache.name_overrides.clone(),
+        site_overrides: cache.site_overrides.clone(),
         login_item_enabled: false,
         login_item_supported: false,
     }
@@ -535,94 +635,122 @@ pub async fn fetch_snapshot(
 pub fn spawn_worker(handle: AppHandle<State>, initial_spec: QuerySpec) -> UnboundedSender<WorkerMsg> {
     let (tx, mut rx) = mpsc::unbounded_channel::<WorkerMsg>();
     let worker_tx = tx.clone();
-    task::spawn("wisp-data-worker", move || {
-        let rt = match tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-        {
-            Ok(rt) => rt,
-            Err(_) => return,
-        };
-        rt.block_on(async move {
-            let client = DataClient::connect().await;
-            // Daemon window switches wake an immediate refresh; local DB mode polls every 5s.
-            let signal_tx = tx.clone();
-            let signal_client = DataClient::connect().await;
-            if signal_client.is_live() {
-                tokio::spawn(async move {
-                    loop {
-                        if signal_client.next_window_changed().await.is_none() {
-                            break;
-                        }
-                        if signal_tx.send(WorkerMsg::Tick).is_err() {
-                            break;
-                        }
-                    }
-                });
-            }
-
-            let mut spec = Some(initial_spec);
-            let mut cache = HeavyCache::default();
-            let mut timer =
-                tokio::time::interval(Duration::from_secs(REFRESH_INTERVAL_SECS));
-            timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-            // The first interval tick is immediate; skip it so the initial fetch starts right away.
-            timer.tick().await;
-
-            let mut first = true;
-            let mut notified_once = false;
-            let mut last_notified: HashMap<String, i64> = HashMap::new();
-            loop {
-                if !first {
-                    tokio::select! {
-                        msg = rx.recv() => {
-                            let Some(msg) = msg else { break };
-                            apply_msg(&client, &mut spec, msg).await;
-                            while let Ok(msg) = rx.try_recv() {
-                                apply_msg(&client, &mut spec, msg).await;
-                            }
-                        }
-                        _ = timer.tick() => {}
-                    }
-                }
-                first = false;
-                if let Some(current) = &spec {
-                    let mut snap = fetch_snapshot(&client, current, &mut cache).await;
-                    let login = rune::login_item_status();
-                    snap.login_item_enabled = login.is_enabled();
-                    snap.login_item_supported = login.is_supported();
-                    let lang = i18n::resolve_lang(&snap.lang_setting);
-                    // Match Tauri: the initial load is quiet; alerts fire on later refreshes.
-                    let due = if notified_once {
-                        due_limit_notifications(&snap.banners, lang, &mut last_notified, now_millis())
-                    } else {
-                        Vec::new()
-                    };
-                    notified_once = true;
-                    handle.update(move |s, tx| {
-                        s.apply_snapshot(snap);
-                        tx.instant();
+    // A dedicated OS thread keeps this long-lived runtime off Rune's shared task pool.
+    let _ = std::thread::Builder::new()
+        .name("wisp-data-worker".into())
+        .spawn(move || {
+            let rt = match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(rt) => rt,
+                Err(_) => return,
+            };
+            rt.block_on(async move {
+                let client = DataClient::connect().await;
+                // Daemon window switches wake an immediate refresh; local DB mode polls every 5s.
+                if client.is_live() {
+                    let signal_client = client.clone();
+                    let signal_tx = tx.clone();
+                    tokio::spawn(async move {
+                        signal_client
+                            .watch_window_changed(|| {
+                                let _ = signal_tx.send(WorkerMsg::Tick);
+                            })
+                            .await;
                     });
-                    for (key, body) in due {
-                        let notification = Notification::new(format!("limit:{key}"), "Wisp")
-                            .body(body)
-                            .group("limits")
-                            .sound(true);
-                        rune_notify::post(&notification);
+                }
+
+                let mut spec = Some(initial_spec);
+                let mut cache = HeavyCache::default();
+                let mut timer = tokio::time::interval(Duration::from_secs(REFRESH_INTERVAL_SECS));
+                timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                // The first interval tick is immediate; skip it so the initial fetch starts right away.
+                timer.tick().await;
+
+                let mut first = true;
+                let mut notified_once = false;
+                let mut last_notified: HashMap<String, i64> = HashMap::new();
+                let mut login_dirty = true;
+                let mut login_enabled = false;
+                let mut login_supported = false;
+                loop {
+                    if !first {
+                        tokio::select! {
+                            msg = rx.recv() => {
+                                let Some(msg) = msg else { break };
+                                login_dirty |= apply_msg(&client, &mut spec, &mut cache, msg).await;
+                                while let Ok(msg) = rx.try_recv() {
+                                    login_dirty |= apply_msg(&client, &mut spec, &mut cache, msg).await;
+                                }
+                            }
+                            _ = timer.tick() => {}
+                        }
+                    }
+                    first = false;
+                    if login_dirty {
+                        let status = rune::login_item_status();
+                        login_enabled = status.is_enabled();
+                        login_supported = status.is_supported();
+                        login_dirty = false;
+                    }
+                    if let Some(current) = &spec {
+                        let mut snap = fetch_snapshot(&client, current, &mut cache).await;
+                        snap.login_item_enabled = login_enabled;
+                        snap.login_item_supported = login_supported;
+                        let lang = i18n::resolve_lang(&snap.lang_setting);
+                        // Match Tauri: the initial load is quiet; alerts fire on later refreshes.
+                        let due = if notified_once {
+                            due_limit_notifications(
+                                &snap.banners,
+                                lang,
+                                &mut last_notified,
+                                now_millis(),
+                            )
+                        } else {
+                            Vec::new()
+                        };
+                        notified_once = true;
+                        handle.update_if(move |s, tx| {
+                            let changed = s.apply_snapshot(snap);
+                            if changed {
+                                tx.instant();
+                            }
+                            changed
+                        });
+                        for (key, body) in due {
+                            let notification = Notification::new(format!("limit:{key}"), "Wisp")
+                                .body(body)
+                                .group("limits")
+                                .sound(true);
+                            rune_notify::post(&notification);
+                        }
                     }
                 }
-            }
+            });
         });
-    })
-    .ok();
     worker_tx
 }
 
-async fn apply_msg(client: &DataClient, spec: &mut Option<QuerySpec>, msg: WorkerMsg) {
+/// Returns true when login-item state must be re-read.
+async fn apply_msg(
+    client: &DataClient,
+    spec: &mut Option<QuerySpec>,
+    cache: &mut HeavyCache,
+    msg: WorkerMsg,
+) -> bool {
     match msg {
-        WorkerMsg::Refresh(next) => *spec = Some(next),
-        WorkerMsg::Mutate(cmd) => cmd.apply(client).await,
-        WorkerMsg::Tick => {}
+        WorkerMsg::Refresh(next) => {
+            *spec = Some(next);
+            false
+        }
+        WorkerMsg::Mutate(cmd) => {
+            let login_changed = matches!(&cmd, Command::SetLoginItem(_));
+            cmd.apply(client).await;
+            cache.invalidate_settings();
+            login_changed
+        }
+        WorkerMsg::Tick => false,
     }
 }
 
@@ -923,9 +1051,98 @@ mod tests {
             week_offset: 0,
             group: GroupBy::Category,
             query: String::new(),
+            settings_open: false,
+            analysis_open: false,
         };
         let snap = fetch_snapshot(&client, &spec, &mut HeavyCache::default()).await;
         assert_eq!(snap.lang_setting, "en");
+    }
+
+    #[tokio::test]
+    async fn settings_data_loads_only_for_settings_view_and_reloads_after_invalidation() {
+        let path = std::env::temp_dir().join(format!("wisp-rune-cache-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let client = DataClient::local(Arc::new(Db::open(&path)));
+        let mut spec = QuerySpec {
+            period: Period::Day,
+            selected_day: 0,
+            week_offset: 0,
+            group: GroupBy::Category,
+            query: String::new(),
+            settings_open: false,
+            analysis_open: false,
+        };
+        let mut cache = HeavyCache::default();
+        let snap = fetch_snapshot(&client, &spec, &mut cache).await;
+        assert!(!cache.settings_loaded);
+        assert!(snap.members.is_empty());
+
+        spec.settings_open = true;
+        let snap = fetch_snapshot(&client, &spec, &mut cache).await;
+        assert!(cache.settings_loaded);
+        assert!(!cache.settings_stale);
+        assert_eq!(snap.members.len(), snap.categories.len());
+
+        cache.invalidate_settings();
+        assert!(cache.settings_stale);
+        spec.settings_open = false;
+        let _ = fetch_snapshot(&client, &spec, &mut cache).await;
+        assert!(cache.settings_was_open == false);
+        spec.settings_open = true;
+        let _ = fetch_snapshot(&client, &spec, &mut cache).await;
+        assert!(!cache.settings_stale);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn analysis_data_loads_only_when_analysis_is_open() {
+        let path = std::env::temp_dir().join(format!("wisp-rune-analysis-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let db = Arc::new(Db::open(&path));
+        let client = DataClient::local(db.clone());
+        let today = dates::start_of_day(now_secs());
+        let event = wisp_core::db::LogEvent {
+            event_type: "app",
+            category: "productivity",
+            media_kind: "",
+            friendly: "Editor",
+            site: "",
+            site_friendly: "",
+            series: "",
+            episode: "",
+            app: "editor",
+            title: "main.rs",
+        };
+        db.insert_log(&event, today + 100);
+        db.close_dangling(today + 200);
+
+        let mut spec = QuerySpec {
+            period: Period::Day,
+            selected_day: 0,
+            week_offset: 0,
+            group: GroupBy::Category,
+            query: String::new(),
+            settings_open: false,
+            analysis_open: false,
+        };
+        let mut cache = HeavyCache::default();
+        let snap = fetch_snapshot(&client, &spec, &mut cache).await;
+        assert!(snap.report.is_empty());
+
+        spec.analysis_open = true;
+        let snap = fetch_snapshot(&client, &spec, &mut cache).await;
+        assert_eq!(snap.report, vec![("productivity".to_string(), 100)]);
+
+        db.insert_log(&event, today + 300);
+        db.close_dangling(today + 400);
+        spec.analysis_open = false;
+        let snap = fetch_snapshot(&client, &spec, &mut cache).await;
+        assert_eq!(snap.report, vec![("productivity".to_string(), 100)]);
+
+        spec.analysis_open = true;
+        let snap = fetch_snapshot(&client, &spec, &mut cache).await;
+        assert_eq!(snap.report, vec![("productivity".to_string(), 200)]);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

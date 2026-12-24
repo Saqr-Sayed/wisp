@@ -68,7 +68,7 @@ pub enum OverviewPeriod {
 }
 
 /// One dashboard column in plain data form (mapped to `DayColumn` in app.rs).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ColumnData {
     pub key: String,
     pub label: String,
@@ -82,7 +82,7 @@ pub struct ColumnData {
 
 /// `WeekNav.vue` computeds (`columns`, `card1`/`card2`, `avgLine`,
 /// `rangeLabel`) in plain data form.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ComputedOverview {
     pub range_label: String,
     pub card1_label: String,

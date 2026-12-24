@@ -234,12 +234,13 @@ pub fn log_to_row(e: &LogEntry) -> Row {
 }
 
 /// Data source: live daemon over D-Bus, or the local database directly.
+#[derive(Clone)]
 pub struct DataClient {
     conn: Option<zbus::Connection>,
     /// Bus name that answered the ping at [`DataClient::connect`] time
     /// ([`DAEMON_SERVICE`] or [`LEGACY_SERVICE`]). Method calls still try both
     /// names per call (see `try_both!`); this hint only picks which name
-    /// [`DataClient::next_window_changed`] subscribes on, since a signal
+    /// [`DataClient::watch_window_changed`] subscribes on, since a signal
     /// subscription blocks and cannot try-then-fallback.
     service: &'static str,
     local: Arc<Db>,
@@ -297,15 +298,16 @@ impl DataClient {
         self.conn.is_some()
     }
 
-    /// Await the next `WindowChanged` signal. `None` in local mode.
-    ///
+    /// Subscribe once and invoke `on_change` for every daemon `WindowChanged`
+    /// signal. Returns when the stream ends or when running against the local DB.
     /// Subscribes on the bus name that answered the ping at connect time
     /// (see [`DataClient::connect`]); if that subscription cannot be set up,
-    /// tries the other name once. The `await` itself blocks, so unlike method
-    /// calls there is no per-signal fallback.
-    pub async fn next_window_changed(&self) -> Option<(String, String, i64)> {
+    /// tries the other name once.
+    pub async fn watch_window_changed<F: FnMut()>(&self, mut on_change: F) {
         use zbus::export::futures_util::StreamExt;
-        let conn = self.conn.as_ref()?;
+        let Some(conn) = self.conn.as_ref() else {
+            return;
+        };
         let other = if self.service == DAEMON_SERVICE {
             LEGACY_SERVICE
         } else {
@@ -323,14 +325,12 @@ impl DataClient {
                 }
             }
         }
-        let mut stream = stream?;
-        let signal = stream.next().await?;
-        let args = signal.args().ok()?;
-        Some((
-            args.app_name.to_string(),
-            args.window_title.to_string(),
-            args.since,
-        ))
+        let Some(mut stream) = stream else {
+            return;
+        };
+        while stream.next().await.is_some() {
+            on_change();
+        }
     }
 
     pub async fn ping(&self) -> bool {

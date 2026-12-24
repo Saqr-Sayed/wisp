@@ -168,7 +168,9 @@ impl State {
             selected_day: self.selected_day,
             week_offset: self.week_offset,
             group: self.group,
-            query: self.searched.text.clone(),
+            query: if self.view == View::Timeline { self.searched.text.clone() } else { String::new() },
+            settings_open: self.view == View::Settings,
+            analysis_open: self.view == View::Analysis,
         }
     }
 
@@ -184,8 +186,10 @@ impl State {
         }
     }
 
-    pub fn apply_snapshot(&mut self, snap: Snapshot) {
+    /// Apply worker data; returns true only when the view must redraw.
+    pub fn apply_snapshot(&mut self, snap: Snapshot) -> bool {
         let prev_lang = self.lang();
+        let changed = self.loading || !self.snapshot.same_visible_data(&snap);
         self.lang_setting = snap.lang_setting.clone();
         self.theme_setting = snap.theme_setting.clone();
         self.snapshot = snap;
@@ -193,6 +197,7 @@ impl State {
         if self.lang() != prev_lang {
             self.sync_tray_menu();
         }
+        changed
     }
 
     pub fn sync_tray_menu(&self) {
@@ -219,15 +224,26 @@ impl State {
     }
 
     pub fn toggle_settings(&mut self) {
-        self.view = if self.view == View::Settings {
+        let next = if self.view == View::Settings {
             View::Overview
         } else {
             View::Settings
         };
+        self.switch_view(next);
     }
 
     pub fn switch_view(&mut self, view: View) {
+        if self.view == view {
+            return;
+        }
+        let crossed_on_demand = matches!(self.view, View::Settings | View::Analysis)
+            || matches!(view, View::Settings | View::Analysis);
+        let crossed_active_search = (self.view == View::Timeline || view == View::Timeline)
+            && !self.searched.text.trim().is_empty();
         self.view = view;
+        if crossed_on_demand || crossed_active_search {
+            self.refresh();
+        }
     }
 
     pub fn select_period(&mut self, period: Period) {
@@ -480,6 +496,29 @@ mod tests {
     }
 
     #[test]
+    fn unchanged_snapshots_skip_redraw_unless_an_event_is_ongoing() {
+        let mut s = State::default();
+        let snap = data::demo_snapshot(false, View::Overview, Period::Day, GroupBy::Category);
+        assert!(s.apply_snapshot(snap.clone()));
+
+        let mut later = snap.clone();
+        later.now += 5;
+        assert!(!s.apply_snapshot(later));
+
+        let mut changed = snap.clone();
+        changed.report[0].1 += 60;
+        assert!(s.apply_snapshot(changed));
+
+        let mut ongoing = snap.clone();
+        ongoing.logs[0].duration = None;
+        ongoing.logs[0].end_time = None;
+        assert!(s.apply_snapshot(ongoing.clone()));
+        let mut next_tick = ongoing;
+        next_tick.now += 5;
+        assert!(s.apply_snapshot(next_tick));
+    }
+
+    #[test]
     fn navigation_and_period_changes_update_state() {
         let mut s = State::default();
         scene_overview(&mut s);
@@ -495,6 +534,17 @@ mod tests {
         assert!(s.selected_day < s0);
         s.nav_next();
         assert_eq!(s.selected_day, s0);
+
+        s.searched.replace_text("rust");
+        s.switch_view(View::Timeline);
+        assert_eq!(s.query_spec().query, "rust");
+        s.switch_view(View::Overview);
+        assert_eq!(s.query_spec().query, "");
+        s.switch_view(View::Analysis);
+        assert!(s.query_spec().analysis_open);
+        s.switch_view(View::Settings);
+        assert!(!s.query_spec().analysis_open);
+        assert!(s.query_spec().settings_open);
     }
 
     #[test]
