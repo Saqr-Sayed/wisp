@@ -304,13 +304,15 @@ impl State {
     }
 
     pub fn category_custom_color(&self, category: &str, dark: bool) -> rune::Color {
-        let _ = dark;
         let color = self
             .snapshot
             .categories
             .iter()
             .find(|c| c.name == category)
-            .map(|c| c.color.as_str());
+            .and_then(|c| match theme::builtin_key(&c.name) {
+                Some(key) if theme::is_legacy_default(key, &c.color) => None,
+                _ => Some(c.color.as_str()),
+            });
         theme::category_color(category, dark, color)
     }
 }
@@ -398,31 +400,34 @@ fn seed_scene(s: &mut State, view: View, period: Period, group: GroupBy, en: boo
 }
 
 fn scene_overview(s: &mut State) {
-    seed_scene(s, View::Overview, Period::Day, GroupBy::Category, false, "light");
+    seed_scene(s, View::Overview, Period::Day, GroupBy::Category, false, "dark");
 }
 fn scene_overview_week(s: &mut State) {
-    seed_scene(s, View::Overview, Period::Week, GroupBy::Category, false, "light");
+    seed_scene(s, View::Overview, Period::Week, GroupBy::Category, false, "dark");
 }
 fn scene_overview_month(s: &mut State) {
-    seed_scene(s, View::Overview, Period::Month, GroupBy::Category, false, "light");
+    seed_scene(s, View::Overview, Period::Month, GroupBy::Category, false, "dark");
 }
 fn scene_analysis(s: &mut State) {
-    seed_scene(s, View::Analysis, Period::Day, GroupBy::Category, false, "light");
+    seed_scene(s, View::Analysis, Period::Day, GroupBy::Category, false, "dark");
 }
 fn scene_analysis_content(s: &mut State) {
-    seed_scene(s, View::Analysis, Period::Day, GroupBy::Series, false, "light");
+    seed_scene(s, View::Analysis, Period::Day, GroupBy::Series, false, "dark");
 }
 fn scene_timeline(s: &mut State) {
-    seed_scene(s, View::Timeline, Period::Day, GroupBy::Category, false, "light");
+    seed_scene(s, View::Timeline, Period::Day, GroupBy::Category, false, "dark");
 }
 fn scene_settings(s: &mut State) {
-    seed_scene(s, View::Settings, Period::Day, GroupBy::Category, false, "light");
+    seed_scene(s, View::Settings, Period::Day, GroupBy::Category, false, "dark");
 }
 fn scene_english(s: &mut State) {
-    seed_scene(s, View::Overview, Period::Week, GroupBy::Category, true, "light");
+    seed_scene(s, View::Overview, Period::Week, GroupBy::Category, true, "dark");
 }
 fn scene_dark(s: &mut State) {
     seed_scene(s, View::Overview, Period::Day, GroupBy::Category, false, "dark");
+}
+fn scene_light(s: &mut State) {
+    seed_scene(s, View::Overview, Period::Day, GroupBy::Category, false, "light");
 }
 
 pub fn app() -> App<State> {
@@ -438,7 +443,9 @@ pub fn app() -> App<State> {
             ("settings", scene_settings),
             ("english", scene_english),
             ("dark", scene_dark),
+            ("light", scene_light),
         ],
+        min_size: Some((980.0, 680.0)),
         fonts: FONTS,
         families: ("Cairo", "ui-monospace"),
         on_key: Some(on_key),
@@ -624,3 +631,5 @@ mod tests {
         assert_eq!(rt.state.expanded_id, None);
     }
 }
+
+

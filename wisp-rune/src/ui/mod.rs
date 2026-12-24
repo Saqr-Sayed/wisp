@@ -4,7 +4,7 @@ mod overview;
 mod settings;
 mod timeline;
 
-use rune::{Cx, Direction, El, col, el, row, text};
+use rune::{Cx, Cursor, Direction, El, LineCap, Shape, canvas, col, el, row, text};
 
 use crate::i18n::{t, Lang};
 use crate::theme::{palette, Palette};
@@ -24,151 +24,218 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         View::Overview => overview::page(s, p, lang, dark),
         View::Analysis => analysis::page(s, p, lang, dark),
         View::Timeline => timeline::page(s, p, lang, dark),
-        View::Settings => settings::page(s, p, lang),
+        View::Settings => settings::page(s, p, lang, dark),
     };
 
-    let mut frame = col()
+    let mut main = col()
         .key("frame")
-        .w_full()
+        .grow(1.0)
+        .min_w(0.0)
         .h_full()
-        .max_w(1400.0)
-        .self_center()
-        .px(20.0)
-        .pt(12.0)
-        .pb(16.0)
-        .gap(12.0)
-        .child(header(s, p, lang));
+        .gap(10.0)
+        .child(toolbar(s, p, lang));
 
     let banners = s.active_banners(lang);
     if !banners.is_empty() {
-        frame = frame.child(banner_row(&banners, p, lang));
+        main = main.child(banner_row(&banners, p, lang));
     }
-    frame = frame.child(body);
+    main = main.child(body);
 
-    col()
+    row()
         .key("app")
         .w_full()
         .h_full()
         .fill(p.bg)
         .dir(dir)
         .lang(lang.code())
-        .child(frame)
+        .padding(10.0)
+        .gap(12.0)
+        .items_stretch()
+        .child(sidebar(s, p, lang))
+        .child(main)
 }
 
-fn header(s: &State, p: Palette, lang: Lang) -> El {
-    let brand = row()
-        .key("brand")
-        .gap(9.0)
-        .center_y()
-        .child(
-            el().size(28.0, 28.0).center().child(
-                el()
-                    .size(19.0, 19.0)
-                    .radius(9.5)
-                    .border(3.0, p.accent)
-                    .child(el().size(5.0, 5.0).radius(2.5).fill(p.accent)),
-            ),
-        )
-        .child(
-            text(t(lang, "app.brand"))
-                .font(common::style(20.0, 900.0))
-                .color(p.accent),
-        );
+fn mark(p: Palette) -> El {
+    let shape = Shape::new()
+        .stroke_svg("M 10.75 25.09 A 10.5 10.5 0 1 1 21.25 25.09", 3.0, LineCap::Round, p.accent)
+        .fill_svg("M 16 12.4 A 3.6 3.6 0 1 0 16 19.6 A 3.6 3.6 0 1 0 16 12.4 Z", p.accent_2)
+        .view_box(32.0, 32.0);
+    canvas(shape).size(32.0, 32.0)
+}
 
-    let mut period_group = row()
-        .gap(2.0)
-        .padding(4.0)
-        .radius(999.0)
-        .fill(p.surface_soft)
-        .center_y();
-    for period in [Period::Day, Period::Week, Period::Month] {
-        let label = t(lang, &format!("analysis.period.{}", period.key()));
-        let active = s.period == period;
-        period_group = period_group.child(
-            common::pill(format!("period-{}", period.key()), &label, active, p)
-                .on_press(move |s: &mut State| s.select_period(period)),
-        );
+fn icon(kind: &str, color: rune::Color) -> El {
+    let shape = match kind {
+        "overview" => Shape::new().stroke_svg(
+            "M 3.5 3.5 H 8 V 8 H 3.5 Z M 10 3.5 H 14.5 V 8 H 10 Z M 3.5 10 H 8 V 14.5 H 3.5 Z M 10 10 H 14.5 V 14.5 H 10 Z",
+            1.7,
+            LineCap::Round,
+            color,
+        ),
+        "analysis" => Shape::new()
+            .line([4.0, 14.5], [4.0, 9.0], 2.2, LineCap::Round, color)
+            .line([9.0, 14.5], [9.0, 4.5], 2.2, LineCap::Round, color)
+            .line([14.0, 14.5], [14.0, 7.0], 2.2, LineCap::Round, color),
+        "timeline" => Shape::new()
+            .stroke_svg("M 9 2.4 A 6.6 6.6 0 1 1 8.9 2.4", 1.7, LineCap::Round, color)
+            .stroke_svg("M 9 5.4 V 9.2 L 11.7 10.7", 1.7, LineCap::Round, color),
+        _ => Shape::new()
+            .stroke_svg("M 3 5 H 8.5 M 12 5 H 15 M 3 9 H 5 M 8.5 9 H 15 M 3 13 H 10.5 M 14 13 H 15", 1.7, LineCap::Round, color)
+            .fill_svg("M 10.25 3.2 A 1.9 1.9 0 1 0 10.25 6.8 A 1.9 1.9 0 1 0 10.25 3.2 Z", color)
+            .fill_svg("M 6.75 7.2 A 1.9 1.9 0 1 0 6.75 10.8 A 1.9 1.9 0 1 0 6.75 7.2 Z", color)
+            .fill_svg("M 12.25 11.2 A 1.9 1.9 0 1 0 12.25 14.8 A 1.9 1.9 0 1 0 12.25 11.2 Z", color),
     }
+    .view_box(18.0, 18.0);
+    canvas(shape).size(18.0, 18.0)
+}
 
-    let mut tabs = row().gap(2.0).center_y();
+fn rail_button(
+    key: &'static str,
+    icon_kind: &'static str,
+    label: String,
+    active: bool,
+    p: Palette,
+    on_press: impl Fn(&mut State) + 'static,
+) -> El {
+    el()
+        .key(key)
+        .role("button")
+        .label(label)
+        .focusable(true)
+        .press_on_return()
+        .cursor(Cursor::Pointer)
+        .size(42.0, 42.0)
+        .center()
+        .radius(12.0)
+        .fill(if active { p.accent.alpha(0.14) } else { rune::Color::TRANSPARENT })
+        .border(1.0, if active { p.accent.alpha(0.32) } else { rune::Color::TRANSPARENT })
+        .hover_fill(if active { p.accent.alpha(0.18) } else { p.surface_soft })
+        .press_fill(p.border)
+        .on_press(on_press)
+        .child(icon(icon_kind, if active { p.accent } else { p.ink_muted }))
+}
+
+fn sidebar(s: &State, p: Palette, lang: Lang) -> El {
+    let mut rail = col()
+        .key("sidebar")
+        .w(64.0)
+        .shrink()
+        .fill(p.rail)
+        .border(1.0, p.border)
+        .radius(18.0)
+        .padding(10.0)
+        .gap(6.0)
+        .items_center()
+        .shadow(2.0, 4.0, p.shadow)
+        .child(el().size(38.0, 38.0).center().child(mark(p)))
+        .child(el().size(6.0, 6.0));
+
     for (view, key, title_key) in [
         (View::Overview, "nav-overview", "overview.title"),
         (View::Analysis, "nav-analysis", "analysis.title"),
         (View::Timeline, "nav-timeline", "timeline.title"),
     ] {
-        let active = s.view == view;
         let label = t(lang, title_key);
-        tabs = tabs.child(
-            el()
-                .key(key)
-                .role("button")
-                .label(label.clone())
-                .focusable(true)
-                .press_on_return()
-                .cursor(rune::Cursor::Pointer)
-                .px(14.0)
-                .py(7.0)
-                .radius(999.0)
-                .fill(if active { p.ink } else { rune::Color::TRANSPARENT })
-                .hover_fill(if active { p.ink } else { p.surface_soft.alpha(0.65) })
-                .press_fill(if active { p.ink } else { p.surface_soft })
-                .on_press(move |s: &mut State| s.switch_view(view))
-                .child(
-                    text(label)
-                        .font(common::style(13.0, if active { 800.0 } else { 700.0 }))
-                        .color(if active { p.bg } else { p.ink_muted }),
-                ),
+        rail = rail.child(rail_button(
+            key,
+            match view {
+                View::Overview => "overview",
+                View::Analysis => "analysis",
+                _ => "timeline",
+            },
+            label,
+            s.view == view,
+            p,
+            move |s: &mut State| s.switch_view(view),
+        ));
+    }
+    rail = rail.child(el().grow(1.0)).child(rail_button(
+        "nav-settings",
+        "settings",
+        t(lang, "settings.title"),
+        s.view == View::Settings,
+        p,
+        |s: &mut State| s.toggle_settings(),
+    ));
+    rail
+}
+
+fn toolbar(s: &State, p: Palette, lang: Lang) -> El {
+    let bar = row()
+        .key("header")
+        .w_full()
+        .h(50.0)
+        .shrink()
+        .center_y()
+        .gap(12.0)
+        .px(4.0);
+
+    if s.view == View::Settings {
+        let back = el()
+            .key("settings-back")
+            .role("button")
+            .label("Back")
+            .focusable(true)
+            .press_on_return()
+            .cursor(Cursor::Pointer)
+            .size(34.0, 34.0)
+            .center()
+            .radius(10.0)
+            .fill(p.surface)
+            .border(1.0, p.border)
+            .hover_fill(p.surface_soft)
+            .press_fill(p.border)
+            .shadow(1.0, 2.0, p.shadow)
+            .on_press(|s: &mut State| s.switch_view(View::Overview))
+            .child(
+                text(if lang.is_rtl() { "→" } else { "←" })
+                    .font(common::style(17.0, 700.0))
+                    .color(p.ink),
+            );
+        return bar
+            .child(back)
+            .child(
+                text(t(lang, "settings.title"))
+                    .font(common::style(20.0, 900.0))
+                    .color(p.ink),
+            );
+    }
+
+    let (title_key, tag_key) = match s.view {
+        View::Overview => ("overview.title", "app.tagline.overview"),
+        View::Analysis => ("analysis.title", "app.tagline.analysis"),
+        _ => ("timeline.title", "app.tagline.timeline"),
+    };
+    let mut period_group = row()
+        .gap(2.0)
+        .padding(4.0)
+        .radius(999.0)
+        .fill(p.surface_soft)
+        .border(1.0, p.border)
+        .center_y();
+    for period in [Period::Day, Period::Week, Period::Month] {
+        let label = t(lang, &format!("analysis.period.{}", period.key()));
+        period_group = period_group.child(
+            common::pill(format!("period-{}", period.key()), &label, s.period == period, p)
+                .on_press(move |s: &mut State| s.select_period(period)),
         );
     }
 
-    let settings_active = s.view == View::Settings;
-    let gear = el()
-        .key("nav-settings")
-        .role("button")
-        .label(t(lang, "settings.title"))
-        .help("Ctrl+,")
-        .focusable(true)
-        .press_on_return()
-        .cursor(rune::Cursor::Pointer)
-        .size(36.0, 36.0)
-        .center()
-        .radius(10.0)
-        .fill(if settings_active { p.accent } else { p.surface })
-        .border(1.0, if settings_active { p.accent } else { p.border })
-        .shadow(1.0, 2.0, p.shadow)
-        .hover_fill(if settings_active { p.accent.brightness(1.05) } else { p.surface_soft })
-        .press_fill(p.border)
-        .on_press(|s: &mut State| s.toggle_settings())
-        .child(
-            text("⚙")
-                .font(common::style(18.0, 500.0))
-                .color(if settings_active { p.accent_ink } else { p.ink_muted }),
-        );
-
-    let center = row()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(12.0)
-        .center_y()
-        .justify_center()
-        .child(period_group)
-        .child(tabs);
-    let trailing = row()
-        .w(170.0)
-        .shrink()
-        .center_y()
-        .child(el().grow(1.0))
-        .child(gear);
-
-    row()
-        .key("header")
-        .w_full()
-        .h(52.0)
-        .center_y()
-        .gap(8.0)
-        .child(row().w(170.0).shrink().center_y().child(brand))
-        .child(center)
-        .child(trailing)
+    bar.child(
+        col()
+            .gap(1.0)
+            .child(
+                text(t(lang, title_key))
+                    .font(common::style(20.0, 900.0))
+                    .color(p.ink),
+            )
+            .child(
+                text(t(lang, tag_key))
+                    .font(common::style(11.5, 600.0))
+                    .color(p.ink_muted),
+            ),
+    )
+    .child(el().grow(1.0))
+    .child(period_group)
 }
 
 fn banner_row(

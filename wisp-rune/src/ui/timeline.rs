@@ -198,13 +198,11 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
     } else {
         s.snapshot.logs.len()
     };
-    let title = t(lang, "timeline.title");
     let count_label = tf(lang, "timeline.eventCount", &[("n", &count.to_string())]);
     let head = row()
         .w_full()
         .center_y()
         .gap(12.0)
-        .child(text(title).font(common::style(18.0, 900.0)).color(p.ink))
         .child(
             text(count_label)
                 .font(common::style(13.0, 600.0))
@@ -237,6 +235,7 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
     let mut search_row = row().w_full().gap(8.0).center_y().child(
         common::field(&s.searched, p, 40.0)
             .key("tl-search")
+            .label(t(lang, "timeline.searchPlaceholder"))
             .radius(999.0)
             .px(16.0)
             .placeholder(t(lang, "timeline.searchPlaceholder"), p.ink_muted)

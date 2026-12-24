@@ -71,6 +71,30 @@ pub fn t(lang: Lang, key: &str) -> String {
             }
             .to_string()
         }
+        "app.tagline.overview" => {
+            return if lang == Lang::Ar { "نظرة سريعة على إيقاعك" } else { "A quick look at your rhythm" }.to_string()
+        }
+        "app.tagline.analysis" => {
+            return if lang == Lang::Ar { "أين يذهب وقتك؟" } else { "Where your time goes" }.to_string()
+        }
+        "app.tagline.timeline" => {
+            return if lang == Lang::Ar { "سجل نشاطك لحظة بلحظة" } else { "Your activity, moment by moment" }.to_string()
+        }
+        "overview.breakdown" => {
+            return if lang == Lang::Ar { "توزيع الوقت" } else { "Time breakdown" }.to_string()
+        }
+        "overview.rhythm" => {
+            return if lang == Lang::Ar { "إيقاع الأسبوع" } else { "Weekly rhythm" }.to_string()
+        }
+        "overview.rhythmYear" => {
+            return if lang == Lang::Ar { "إيقاع السنة" } else { "Yearly rhythm" }.to_string()
+        }
+        "overview.topApps" => {
+            return if lang == Lang::Ar { "أكثر التطبيقات" } else { "Top apps" }.to_string()
+        }
+        "overview.vsAverage" => {
+            return if lang == Lang::Ar { "عن المتوسط" } else { "vs average" }.to_string()
+        }
         _ => {}
     }
     table(lang).get(key).cloned().unwrap_or_else(|| key.to_string())
@@ -90,7 +114,8 @@ pub fn category_label(lang: Lang, key: &str) -> String {
     if key.is_empty() {
         return t(lang, "category.other");
     }
-    let lookup = format!("category.{key}");
+    let slug = crate::theme::builtin_key(key).unwrap_or(key);
+    let lookup = format!("category.{slug}");
     let translated = t(lang, &lookup);
     if translated != lookup { translated } else { key.to_string() }
 }
@@ -118,6 +143,8 @@ mod tests {
     #[test]
     fn labels_fall_back_for_custom_names() {
         assert_eq!(category_label(Lang::En, "media"), "Media");
+        assert_eq!(category_label(Lang::En, "وسائط"), "Media");
+        assert_eq!(category_label(Lang::Ar, "media"), "وسائط");
         assert_eq!(category_label(Lang::En, "custom"), "custom");
         assert_eq!(event_label(Lang::En, "boot"), "System boot");
         assert_eq!(event_label(Lang::En, "custom_event"), "custom_event");

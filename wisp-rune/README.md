@@ -4,8 +4,10 @@ Native [Rune](https://github.com/anomalyco/rune) frontend for Wisp. It talks to 
 daemon over D-Bus (`com.saqr.wisp.Daemon`) and falls back to the local SQLite
 database, sharing the aggregation logic with the GTK port (`src/logic/`).
 
+The "Wisp Nocturne" identity leads with a near-black plum canvas, luminous rose
+and apricot/mint/periwinkle accents, a side rail, and a radial time breakdown.
 Cairo is embedded for Arabic/Latin text; the default language is Arabic (RTL),
-with light/dark/system themes and English in Settings.
+with dark/light/system themes and English in Settings.
 
 Desktop integration: a system tray icon (Show Wisp / Quit, closes to tray when a
 tray host is present; GNOME needs an AppIndicator extension), over-limit desktop
@@ -31,4 +33,4 @@ cargo run -p wisp-rune -- --snap /tmp/wisp-overview.png --scene overview --size 
 ```
 
 Scenes: `overview`, `overview-week`, `overview-month`, `analysis`,
-`analysis-content`, `timeline`, `settings`, `english`, `dark`.
+`analysis-content`, `timeline`, `settings`, `english`, `dark`, `light`.

@@ -4,7 +4,7 @@ use super::common;
 use crate::data::Command;
 use crate::i18n::{category_label, t, tf, Lang};
 use crate::theme::{parse_hex, Palette};
-use crate::{ListsTab, State, View};
+use crate::{ListsTab, State};
 
 fn section(p: Palette, title: String, children: Vec<El>) -> El {
     let mut c = col()
@@ -71,6 +71,7 @@ fn map_field(
     let k = key.to_string();
     let mut f = common::field(&value, p, 34.0)
         .key(key.to_string())
+        .label(placeholder.to_string())
         .placeholder(placeholder.to_string(), p.ink_muted)
         .on_edit(move |s: &mut State| match map {
             MapKind::Cat => s.cat_edits.entry(k.clone()).or_default(),
@@ -131,7 +132,7 @@ fn add_category(s: &mut State) {
     let color = if parse_hex(&color).is_some() {
         color
     } else {
-        "#8a7f6e".to_string()
+        "#8c8199".to_string()
     };
     s.add_cat_name.replace_text("");
     s.add_cat_color.replace_text("");
@@ -244,7 +245,7 @@ fn used_minutes(s: &State, kind: &str, target: &str) -> i64 {
     (secs + 30) / 60
 }
 
-fn categories_section(s: &State, p: Palette, lang: Lang) -> El {
+fn categories_section(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
     let mut children = vec![
         text(t(lang, "settings.categories.hint"))
             .font(common::style(12.5, 500.0))
@@ -263,6 +264,7 @@ fn categories_section(s: &State, p: Palette, lang: Lang) -> El {
         .child(
             common::field(&s.add_cat_name, p, 34.0)
                 .key("cat-add-name")
+                .label(t(lang, "settings.categories.name"))
                 .placeholder(t(lang, "settings.categories.name"), p.ink_muted)
                 .on_edit(|s: &mut State| &mut s.add_cat_name)
                 .grow(1.0)
@@ -271,8 +273,9 @@ fn categories_section(s: &State, p: Palette, lang: Lang) -> El {
         .child(
             common::field(&s.add_cat_color, p, 34.0)
                 .key("cat-add-color")
+                .label(t(lang, "settings.categories.color"))
                 .dir(Direction::Ltr)
-                .placeholder("#8a7f6e", p.ink_muted)
+                .placeholder("#8c8199", p.ink_muted)
                 .on_edit(|s: &mut State| &mut s.add_cat_color)
                 .w(110.0)
                 .shrink(),
@@ -301,7 +304,7 @@ fn categories_section(s: &State, p: Palette, lang: Lang) -> El {
         let swatch = el()
             .size(26.0, 26.0)
             .radius(8.0)
-            .fill(parse_hex(&c.color).unwrap_or(p.accent))
+            .fill(s.category_custom_color(&c.name, dark))
             .shrink();
         let rename_key = format!("cat-rename-{id}");
         let color_key = format!("cat-color-{id}");
@@ -313,7 +316,6 @@ fn categories_section(s: &State, p: Palette, lang: Lang) -> El {
             p,
             Some(160.0),
         )
-        .key(rename_key)
         .on_submit(move |s: &mut State, _tx| save_cat_rename(s, id));
         let color_input = map_field(
             s,
@@ -324,7 +326,6 @@ fn categories_section(s: &State, p: Palette, lang: Lang) -> El {
             Some(104.0),
         )
         .dir(Direction::Ltr)
-        .key(color_key)
         .on_submit(move |s: &mut State, _tx| save_cat_color(s, id));
 
         let members_count = s
@@ -660,8 +661,7 @@ fn list_row(
                 &t(lang, "settings.lists.limitPlaceholder"),
                 p,
                 Some(100.0),
-            )
-            .key(limit_key),
+            ),
         )
         .child(
             common::text_button(
@@ -774,6 +774,7 @@ fn lists_section(s: &State, p: Palette, lang: Lang) -> El {
 
     let search = common::field(&s.settings_search, p, 36.0)
         .key("settings-search")
+        .label(t(lang, "settings.lists.search"))
         .placeholder(t(lang, "settings.lists.search"), p.ink_muted)
         .on_edit(|s: &mut State| &mut s.settings_search)
         .on_input_change(|_s: &mut State, tx: &mut Tx| tx.instant());
@@ -900,42 +901,7 @@ fn lists_section(s: &State, p: Palette, lang: Lang) -> El {
     section(p, t(lang, "settings.section.lists"), children)
 }
 
-pub fn page(s: &State, p: Palette, lang: Lang) -> El {
-    let back = el()
-        .key("settings-back")
-        .role("button")
-        .label(t(lang, "settings.back"))
-        .focusable(true)
-        .press_on_return()
-        .cursor(Cursor::Pointer)
-        .size(34.0, 34.0)
-        .center()
-        .radius(10.0)
-        .fill(p.surface)
-        .border(1.0, p.border)
-        .shadow(1.0, 2.0, p.shadow)
-        .hover_fill(p.surface_soft)
-        .press_fill(p.border)
-        .on_press(|s: &mut State| s.switch_view(View::Overview))
-        .child(
-            text("←")
-                .mirror_in_rtl()
-                .font(common::style(17.0, 700.0))
-                .color(p.ink),
-        );
-    let header = row()
-        .w_full()
-        .max_w(1060.0)
-        .self_center()
-        .center_y()
-        .gap(12.0)
-        .child(back)
-        .child(
-            text(t(lang, "settings.title"))
-                .font(common::style(22.0, 900.0))
-                .color(p.ink),
-        );
-
+pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
     let general_panel = {
         let lang_options = [
             ("auto", t(lang, "settings.language.auto")),
@@ -1034,7 +1000,7 @@ pub fn page(s: &State, p: Palette, lang: Lang) -> El {
         .gap(16.0)
         .padding(4.0)
         .child(general_panel)
-        .child(categories_section(s, p, lang))
+        .child(categories_section(s, p, lang, dark))
         .child(lists_section(s, p, lang));
 
     col()
@@ -1043,6 +1009,5 @@ pub fn page(s: &State, p: Palette, lang: Lang) -> El {
         .grow(1.0)
         .min_h(0.0)
         .gap(10.0)
-        .child(header)
         .child(body)
 }

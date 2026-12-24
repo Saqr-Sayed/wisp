@@ -91,7 +91,6 @@ fn save_rename(s: &mut State) {
 }
 
 pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
-    let title = t(lang, "analysis.title");
     let mut tabs = row()
         .gap(2.0)
         .padding(4.0)
@@ -103,8 +102,7 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
         let label = t(lang, group.tab_label_key());
         let key = format!("analysis-tab-{}", group.key());
         tabs = tabs.child(
-            common::pill(&key, &label, active, p)
-                .key(key)
+            common::pill(key, &label, active, p)
                 .on_press(move |s: &mut State| s.set_group(group)),
         );
     }
@@ -113,9 +111,8 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
         .w_full()
         .center_y()
         .gap(12.0)
-        .child(text(title).font(common::style(18.0, 900.0)).color(p.ink))
-        .child(el().grow(1.0))
-        .child(tabs);
+        .child(tabs)
+        .child(el().grow(1.0));
 
     let content = if s.group == GroupBy::Series {
         content_tree(s, p, lang)
@@ -127,7 +124,7 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
         .key("analysis-card")
         .grow(1.0)
         .min_h(0.0)
-        .padding(22.0)
+        .padding(20.0)
         .gap(16.0)
         .child(head)
         .child(
@@ -350,6 +347,7 @@ fn series_row(
     if editing {
         let input = common::field(&s.series_edit, p, 34.0)
             .key(format!("series-input-{bucket}-{}", item.name))
+            .label(t(lang, "analysis.edit.seriesPlaceholder"))
             .placeholder(t(lang, "analysis.edit.seriesPlaceholder"), p.ink_muted)
             .grow(1.0)
             .on_edit(|s: &mut State| &mut s.series_edit)
