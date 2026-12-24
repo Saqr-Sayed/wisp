@@ -151,7 +151,7 @@ pub enum Command {
 impl Command {
     pub async fn apply(self, client: &DataClient) {
         match self {
-            Command::SetLang(v) => client.set_setting("language", &v).await,
+            Command::SetLang(v) => client.set_setting("lang", &v).await,
             Command::SetTheme(v) => client.set_setting("theme", &v).await,
             Command::AddCategory(name, color) => {
                 client.add_category(&name, &color).await;
@@ -386,7 +386,7 @@ pub async fn fetch_snapshot(
         name_overrides,
         site_overrides,
     ) = tokio::join!(
-        client.get_setting("language"),
+        client.get_setting("lang"),
         client.get_setting("theme"),
         client.get_categories(),
         client.get_known_apps(),
@@ -827,5 +827,32 @@ pub fn demo_snapshot(lang_en: bool, view: View, period: Period, group: GroupBy) 
         archived: vec![("app".into(), "slack".into())],
         name_overrides: vec![("code".into(), "VS Code".into())],
         site_overrides: vec![("github.com".into(), "GitHub".into())],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use wisp_core::db::Db;
+
+    #[tokio::test]
+    async fn language_setting_round_trips_and_populates_snapshot() {
+        let path = std::env::temp_dir().join(format!("wisp-rune-lang-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let client = DataClient::local(Arc::new(Db::open(&path)));
+
+        Command::SetLang("en".into()).apply(&client).await;
+        assert_eq!(client.get_setting("lang").await, "en");
+
+        let spec = QuerySpec {
+            period: Period::Day,
+            selected_day: 0,
+            week_offset: 0,
+            group: GroupBy::Category,
+            query: String::new(),
+        };
+        let snap = fetch_snapshot(&client, &spec, &mut HeavyCache::default()).await;
+        assert_eq!(snap.lang_setting, "en");
     }
 }
