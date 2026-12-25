@@ -13,14 +13,14 @@ way, we respond promptly and will credit you in the release notes.
 
 ## Being careful with your data
 
-- The SQLite database is stored unencrypted on disk (plain file at the paths
-  in the README). On a shared or untrusted machine, encrypt your disk or move
-  the DB location to an encrypted volume.
-- The WebView/D-Bus channels are local only; nothing in Wisp makes outbound
-  network calls.
+- The SQLite database is stored unencrypted on disk (`~/.local/share/wisp/activity.db`).
+  On a shared or untrusted machine, encrypt your disk or move the DB location
+  to an encrypted volume.
+- The D-Bus and local SQLite channels are local only; nothing in Wisp makes
+  outbound network calls.
 
 ## Scope
 
 Only the code in this repository is in scope. The GNOME extension ships with
-no network capability; the Windows builds are unsigned — the checksums are in
-the release notes, verify them if you download installers elsewhere.
+no network capability. Verify downloaded binaries or packages against the
+release notes if you install builds from elsewhere.

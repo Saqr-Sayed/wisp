@@ -504,14 +504,24 @@ fn chart(
     lang: Lang,
     dark: bool,
 ) -> El {
-    let step = match s.period {
+    let max_total = ov.columns.iter().map(|c| c.total_secs).max().unwrap_or(0);
+    let max_secs = max_total.max(avg_line_secs).max(1);
+    let max_hours = ((max_secs as f64 / 3600.0).ceil() as i64).max(1);
+    // Keep the hour axis to at most six labels, even on long tracked days.
+    let mut step = match s.period {
         Period::Day => 2i64,
         Period::Week => 5,
         Period::Month => 10,
     };
-    let max_total = ov.columns.iter().map(|c| c.total_secs).max().unwrap_or(0);
-    let max_secs = max_total.max(avg_line_secs).max(1);
-    let max_hours = ((max_secs as f64 / 3600.0).ceil() as i64).max(1);
+    while max_hours / step + 1 > 6 {
+        step = match step {
+            2 => 5,
+            5 => 10,
+            10 => 20,
+            20 => 50,
+            other => other * 2,
+        };
+    }
     let mut ticks: Vec<i64> = (0..=max_hours).step_by(step as usize).collect();
     if ticks.last().copied() != Some(max_hours) {
         ticks.push(max_hours);

@@ -1,4 +1,4 @@
-//! Arabic/English strings shared with the Vue UI (`wisp-ui/src/i18n`).
+//! Arabic/English UI strings (`wisp-rune/i18n`).
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -43,8 +43,8 @@ fn table(lang: Lang) -> &'static HashMap<String, String> {
     static AR: OnceLock<HashMap<String, String>> = OnceLock::new();
     static EN: OnceLock<HashMap<String, String>> = OnceLock::new();
     match lang {
-        Lang::Ar => AR.get_or_init(|| parse(include_str!("../../wisp-ui/src/i18n/ar.json"))),
-        Lang::En => EN.get_or_init(|| parse(include_str!("../../wisp-ui/src/i18n/en.json"))),
+        Lang::Ar => AR.get_or_init(|| parse(include_str!("../i18n/ar.json"))),
+        Lang::En => EN.get_or_init(|| parse(include_str!("../i18n/en.json"))),
     }
 }
 

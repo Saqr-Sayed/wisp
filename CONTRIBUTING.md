@@ -7,28 +7,32 @@ directly.
 
 ## Project layout
 
-- `wisp-core/` — shared tracking logic + database (used by both platforms)
+- `wisp-core/` — shared tracking logic + SQLite database
 - `wisp-daemon/` — Linux D-Bus service (GNOME)
-- `wisp-ui/` — Tauri v2 frontend (React) + Windows-specific hooks
-  (`wisp-ui/src-tauri/src/windows_{media,session}.rs`)
+- `wisp-rune/` — native Rune desktop frontend (Wisp Nocturne identity)
+- `packaging/` — desktop entry, icons, systemd unit and GNOME extension
 
 ## Setup
 
 ```sh
-# Linux: system dependencies
-sudo dnf install webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel rpm-build
-# (Debian: libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev)
-
-npm ci          # UI deps
-cargo build -p wisp-daemon
-npm run tauri dev
+rustup toolchain install 1.99.1   # pinned in rust-toolchain.toml
+cargo build -p wisp-rune -p wisp-daemon
+cargo run -p wisp-rune
 ```
+
+No Node.js or GTK/WebKit development packages are needed.
 
 ## Testing
 
 ```sh
-cargo test -p wisp-core    # 100+ unit tests; must stay green
-cargo check --target x86_64-pc-windows-msvc -p wisp-ui   # Windows side (see docs/RELEASE.md for the cross-check toolchain)
+cargo test -p wisp-core
+cargo test -p wisp-rune
+```
+
+Headless snapshots for visual checks:
+
+```sh
+cargo run -p wisp-rune -- --snap /tmp/wisp-overview.png --scene overview --size 1400x900
 ```
 
 ## Pull requests
@@ -36,11 +40,9 @@ cargo check --target x86_64-pc-windows-msvc -p wisp-ui   # Windows side (see doc
 - Keep changes small and focused; one feature per PR.
 - Run `cargo fmt` and `cargo clippy` on your changes.
 - Update `docs/RELEASE.md` and the README if the build/install changes.
-- CI runs the Windows smoke test on every push — it must stay green.
 
 ## Releases
 
-Releases are tagged `v1`, `v2`, … (package versions keep semver). Pushing a
-`v*` tag builds the Windows installers and renames them to the unified scheme
-(`wisp-<tag>-windows-x86_64[-setup].*`); rename the Linux bundles the same
-way and upload everything as release assets (see `docs/RELEASE.md`).
+Releases are tagged `v1`, `v2`, … (package versions keep semver). Build the
+Rune and daemon release binaries and package them as described in
+`docs/RELEASE.md`.

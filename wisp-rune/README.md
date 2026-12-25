@@ -2,7 +2,7 @@
 
 Native [Rune](https://github.com/anomalyco/rune) frontend for Wisp. It talks to the
 daemon over D-Bus (`com.saqr.wisp.Daemon`) and falls back to the local SQLite
-database, sharing the aggregation logic with the GTK port (`src/logic/`).
+database; aggregation and formatting helpers live in `src/logic/`.
 
 The "Wisp Nocturne" identity leads with a near-black plum canvas, luminous rose
 and apricot/mint/periwinkle accents, a side rail, and a radial time breakdown.

@@ -1,7 +1,4 @@
 target/
-node_modules/
-dist/
-wisp-ui/src-tauri/gen/
 
 # agent tooling — not project source
 .superpowers/

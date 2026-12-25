@@ -1,0 +1,8 @@
+[Desktop Entry]
+Categories=Utility;
+Exec=wisp-rune
+StartupWMClass=com.saqr.wisp.Rune
+Icon=com.saqr.wisp
+Name=Wisp
+Terminal=false
+Type=Application
