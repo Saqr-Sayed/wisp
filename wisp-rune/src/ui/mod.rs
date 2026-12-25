@@ -4,7 +4,7 @@ mod overview;
 mod settings;
 mod timeline;
 
-use rune::{Cx, Cursor, Direction, El, LineCap, Pixels, Shape, canvas, col, el, row, text};
+use rune::{Color, Cx, Cursor, Direction, El, LineCap, Path, Shape, ShapeGradient, canvas, col, el, row, text};
 
 use crate::i18n::{t, Lang};
 use crate::theme::{palette, Palette};
@@ -55,17 +55,71 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(main)
 }
 
-fn app_icon() -> &'static Pixels {
-    static ICON: std::sync::OnceLock<Pixels> = std::sync::OnceLock::new();
-    ICON.get_or_init(|| Pixels::from_rgba(96, 96, include_bytes!("../../assets/icon-96.rgba").to_vec()))
+fn circle(shape: Shape, cx: f32, cy: f32, r: f32, color: Color) -> Shape {
+    let steps = 64;
+    let mut path = Path::new();
+    for i in 0..steps {
+        let a = i as f32 * std::f32::consts::TAU / steps as f32;
+        let (sin, cos) = a.sin_cos();
+        let point = [cx + cos * r, cy + sin * r];
+        path = if i == 0 { path.move_to(point) } else { path.line_to(point) };
+    }
+    shape.fill_path(&path.close(), color)
 }
 
+/// The Day Stack artwork without the icon tile, drawn as vectors so it stays sharp at any scale.
 fn mark() -> El {
+    let dark = Color::srgb(0x141220);
+    let cream_top = Color::srgb(0xFFF9F2);
+    let cream = Color::srgb(0xFFF3E8);
+    let cream_bottom = Color::srgb(0xFFEADB);
+    let rose = Color::srgb(0xFF7597);
+    let rose_top = Color::srgb(0xFFA7BA);
+    let apricot_top = Color::srgb(0xFFD5A8);
+    let apricot = Color::srgb(0xFFC48A);
+    let mint_top = Color::srgb(0xAEEEDB);
+    let mint = Color::srgb(0x8CE0C0);
+    let peri_top = Color::srgb(0xC3CEFF);
+    let peri = Color::srgb(0xA7B4FF);
+    let pivot = [100.0, 172.0];
+
+    let wing = |top: Color, bottom: Color, angle: f32| {
+        Shape::new()
+            .rounded_rect([53.5, 17.5, 93.0, 155.0], 24.5, dark)
+            .rounded_rect_gradient([56.0, 20.0, 88.0, 150.0], 22.0, ShapeGradient::vertical(top, bottom))
+            .rotated(angle.to_radians(), pivot)
+            .view_box(200.0, 200.0)
+    };
+
+    let mut card = Shape::new()
+        .rounded_rect([42.0, 46.0, 116.0, 140.0], 25.0, Color::srgb(0x07060B).alpha(0.45))
+        .rounded_rect_gradient([39.75, 37.75, 120.5, 144.5], 27.25, ShapeGradient::vertical(cream_top, cream_bottom))
+        .rounded_rect_gradient(
+            [44.25, 42.25, 111.5, 135.5],
+            22.75,
+            ShapeGradient::vertical(Color::srgb(0x2B2242), Color::srgb(0x15121F)),
+        );
+    card = circle(card, 100.0, 94.0, 32.1, cream);
+    card = circle(card, 100.0, 94.0, 25.9, Color::srgb(0x13111E));
+    card = card
+        .line([100.0, 94.0], [100.0, 77.0], 6.0, LineCap::Round, cream)
+        .line([100.0, 94.0], [115.0, 105.0], 4.8, LineCap::Round, rose);
+    card = circle(card, 100.0, 94.0, 5.8, cream);
+    card = circle(card, 100.0, 94.0, 2.3, rose);
+    card = card
+        .rounded_rect_gradient([67.0, 146.0, 22.0, 8.0], 4.0, ShapeGradient::vertical(rose_top, rose))
+        .rounded_rect_gradient([93.0, 146.0, 16.0, 8.0], 4.0, ShapeGradient::vertical(apricot_top, apricot))
+        .rounded_rect_gradient([113.0, 146.0, 20.0, 8.0], 4.0, ShapeGradient::vertical(mint_top, mint))
+        .view_box(200.0, 200.0);
+
+    let layer = |shape: Shape| canvas(shape).size(44.0, 44.0).absolute(0.0, 0.0);
     el()
-        .size(40.0, 40.0)
-        .pixels(app_icon())
+        .size(44.0, 44.0)
         .role("img")
         .label("Wisp")
+        .child(layer(wing(peri_top, peri, -20.0)))
+        .child(layer(wing(rose_top, rose, 20.0)))
+        .child(layer(card))
 }
 
 fn icon(kind: &str, color: rune::Color) -> El {
