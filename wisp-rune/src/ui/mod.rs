@@ -101,9 +101,11 @@ fn mark() -> El {
         );
     card = circle(card, 100.0, 94.0, 32.1, cream);
     card = circle(card, 100.0, 94.0, 25.9, Color::srgb(0x13111E));
+    // Shape strokes are not scaled by view_box, so scale the 200-unit widths to the 44px box.
+    let unit = 44.0 / 200.0;
     card = card
-        .line([100.0, 94.0], [100.0, 77.0], 6.0, LineCap::Round, cream)
-        .line([100.0, 94.0], [115.0, 105.0], 4.8, LineCap::Round, rose);
+        .line([100.0, 94.0], [100.0, 77.0], 6.0 * unit, LineCap::Round, cream)
+        .line([100.0, 94.0], [115.0, 105.0], 4.8 * unit, LineCap::Round, rose);
     card = circle(card, 100.0, 94.0, 5.8, cream);
     card = circle(card, 100.0, 94.0, 2.3, rose);
     card = card
