@@ -1,17 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="tray-rose" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFA7BA"/>
-      <stop offset="1" stop-color="#F15C80"/>
-    </linearGradient>
-    <linearGradient id="tray-cream" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFFBF6"/>
-      <stop offset="1" stop-color="#FFE8D8"/>
-    </linearGradient>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#252A4E"/><stop offset="1" stop-color="#11111F"/></linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFBF6"/><stop offset="1" stop-color="#FFE8D8"/></linearGradient>
   </defs>
-  <rect x="3" y="3" width="58" height="58" rx="17" fill="url(#tray-rose)"/>
-  <rect x="3.8" y="3.8" width="56.4" height="56.4" rx="16.2" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="1.6"/>
-  <circle cx="32" cy="32" r="18.3" fill="#1A1626" stroke="url(#tray-cream)" stroke-width="5.4"/>
+  <rect x="3" y="3" width="58" height="58" rx="17" fill="url(#night)"/>
+  <rect x="3.8" y="3.8" width="56.4" height="56.4" rx="16.2" fill="none" stroke="#FF7597" stroke-width="1.6"/>
+  <circle cx="32" cy="32" r="18.3" fill="#11101D" stroke="url(#cream)" stroke-width="5.4"/>
   <line x1="32" y1="32" x2="32" y2="21.4" stroke="#FFF3E8" stroke-width="5.2" stroke-linecap="round"/>
   <line x1="32" y1="32" x2="41" y2="37.6" stroke="#FFC48A" stroke-width="4.8" stroke-linecap="round"/>
   <circle cx="32" cy="32" r="4.3" fill="#FFF3E8"/>
