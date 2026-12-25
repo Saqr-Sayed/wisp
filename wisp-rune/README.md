@@ -9,10 +9,9 @@ and apricot/mint/periwinkle accents, a side rail, and a radial time breakdown.
 Cairo is embedded for Arabic/Latin text; the default language is Arabic (RTL),
 with dark/light/system themes and English in Settings.
 
-Desktop integration: a system tray icon (Show Wisp / Quit, closes to tray when a
-tray host is present; GNOME needs an AppIndicator extension), over-limit desktop
-notifications throttled to once per 10 minutes per limit, and a Launch at login
-toggle in Settings.
+Desktop integration: over-limit desktop notifications throttled to once per 10
+minutes per limit, and a Launch at login toggle in Settings. The daemon keeps
+tracking in the background when the window is closed.
 
 ## Build and run
 

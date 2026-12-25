@@ -10,7 +10,7 @@ no telemetry. The data is yours and stays on your machine.
 
 **Interface**: native [Rune](https://github.com/anomalyco/rune) desktop app with
 the "Wisp Nocturne" identity, Arabic (RTL) + English, light/dark/system themes,
-tray icon and desktop notifications.
+desktop notifications and launch at login.
 **Storage**: single SQLite file — `~/.local/share/wisp/activity.db`.
 
 ## Features
@@ -28,8 +28,9 @@ tray icon and desktop notifications.
   and per-category reports, series/episode trees for movies & TV, search.
 - **Productivity control** — per-app/website limits with alerts, category
   assignment, archive & ignore lists.
-- **Desktop integration** — tray icon (Show Wisp / Quit, closes to tray),
-  over-limit notifications throttled per 10 minutes, launch at login toggle.
+- **Desktop integration** — over-limit notifications throttled per 10 minutes,
+  launch at login toggle; `wisp-daemon` keeps tracking in the background when
+  the window is closed.
 - **Data control** — every table editable from the settings page; raw DB in
   one file, easy to back up (`cp activity.db backup.db`).
 
@@ -74,10 +75,9 @@ gnome-extensions enable wisp@saqr   # then restart GNOME Shell (Alt+F2 → r on 
 
 ### Run
 
-Launch **Wisp** from your app grid or run `wisp-rune`. The tray icon requires
-an AppIndicator extension on GNOME. Closing the window keeps Wisp in the tray
-when a tray host is present; Settings → General has a **Launch at login**
-toggle.
+Launch **Wisp** from your app grid or run `wisp-rune`. Closing the window
+closes the interface while `wisp-daemon` keeps tracking in the background;
+Settings → General has a **Launch at login** toggle.
 
 ### Verifying the install
 

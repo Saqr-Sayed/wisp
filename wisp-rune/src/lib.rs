@@ -3,7 +3,6 @@
 
 pub mod data;
 pub mod dbus_client;
-mod desktop;
 pub mod i18n;
 pub mod logic;
 pub mod theme;
@@ -12,7 +11,7 @@ mod ui;
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App, AppSpec, CloseResponse, Image, ImageCache, KeyEvent, TextEdit, Tx, Waker};
+use rune::{App, AppSpec, Image, ImageCache, KeyEvent, TextEdit, Tx, Waker};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::data::{BannerItem, Command, QuerySpec, Snapshot, WorkerMsg};
@@ -87,6 +86,7 @@ pub enum ListsTab {
     Sites,
 }
 
+pub const APP_ID: &str = "com.saqr.wisp";
 pub const LOGO_SIZE: f32 = 46.0;
 
 const LOGO_SVG: &[u8] = include_bytes!("../assets/logo.svg");
@@ -105,7 +105,6 @@ pub struct State {
     pub expanded_id: Option<i64>,
     pub dismissed_banners: HashSet<String>,
     pub worker_tx: Option<UnboundedSender<WorkerMsg>>,
-    pub tray_slot: Option<desktop::TraySlot>,
     pub logo_cache: Option<ImageCache>,
     pub logo_image: Option<Image>,
     // Settings form state.
@@ -145,7 +144,6 @@ impl Default for State {
             expanded_id: None,
             dismissed_banners: HashSet::new(),
             worker_tx: None,
-            tray_slot: None,
             logo_cache: None,
             logo_image: None,
             lists_tab: ListsTab::Apps,
@@ -196,22 +194,12 @@ impl State {
 
     /// Apply worker data; returns true only when the view must redraw.
     pub fn apply_snapshot(&mut self, snap: Snapshot) -> bool {
-        let prev_lang = self.lang();
         let changed = self.loading || !self.snapshot.same_visible_data(&snap);
         self.lang_setting = snap.lang_setting.clone();
         self.theme_setting = snap.theme_setting.clone();
         self.snapshot = snap;
         self.loading = false;
-        if self.lang() != prev_lang {
-            self.sync_tray_menu();
-        }
         changed
-    }
-
-    pub fn sync_tray_menu(&self) {
-        if let Some(slot) = &self.tray_slot {
-            desktop::sync_tray_language(slot, self.lang());
-        }
     }
 
     pub fn active_banners(&self, lang: Lang) -> Vec<(String, BannerItem)> {
@@ -374,14 +362,6 @@ fn on_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     false
 }
 
-// Close to tray only when a tray host can actually show the icon (GNOME lacks one by default).
-fn on_close_request(s: &mut State, tx: &mut Tx) -> CloseResponse {
-    if !desktop::tray_visible(s.tray_slot.as_ref()) {
-        tx.quit();
-    }
-    CloseResponse::Close
-}
-
 const FONTS: &[&[u8]] = &[
     include_bytes!("../assets/fonts/Cairo-Regular.ttf"),
     include_bytes!("../assets/fonts/Cairo-Medium.ttf"),
@@ -447,7 +427,7 @@ fn setup_logo(s: &mut State, waker: Waker) {
 }
 
 pub fn app() -> App<State> {
-    rune::set_app_id(desktop::APP_ID);
+    rune::set_app_id(APP_ID);
     let spec = AppSpec::<State> {
         scenes: &[
             ("overview", scene_overview),
@@ -468,16 +448,8 @@ pub fn app() -> App<State> {
         on_key: Some(on_key),
         ..AppSpec::new("Wisp", (1400.0, 900.0), State::default, ui::view)
     };
-    let app = App::new(spec)
-        .strict_keys(true)
-        .keep_running()
-        .release_gpu_when_closed()
-        .on_close_request(on_close_request);
+    let app = App::new(spec).strict_keys(true);
     let handle = app.handle();
-    let tray_slot = desktop::new_tray_slot();
-    let init_slot = tray_slot.clone();
-    let ready_slot = tray_slot;
-    let ready_handle = handle.clone();
     app.init(move || {
         let mut state = State::default();
         let (lang, theme) = data::saved_preferences(&data::local_db_path());
@@ -489,16 +461,14 @@ pub fn app() -> App<State> {
         }
         let tx = data::spawn_worker(handle.clone(), state.query_spec());
         state.worker_tx = Some(tx);
-        state.tray_slot = Some(init_slot.clone());
         state
     })
-    .on_ready(move |_| desktop::install_tray(ready_handle.clone(), ready_slot.clone()))
 }
 
 pub fn run_app() {
-    rune::set_app_id(desktop::APP_ID);
+    rune::set_app_id(APP_ID);
     let _ = rune::set_app_icon(include_bytes!("../assets/icon.png").as_slice());
-    let _ = rune_notify::register(&rune_notify::Identity::new(desktop::APP_ID, "Wisp"));
+    let _ = rune_notify::register(&rune_notify::Identity::new(APP_ID, "Wisp"));
     let app = app();
     let handle = app.handle();
     rune_notify::on_click(move |click: rune_notify::Click| {
