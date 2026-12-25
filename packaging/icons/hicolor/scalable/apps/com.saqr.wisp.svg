@@ -1,15 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
   <defs>
-    <clipPath id="frontClip">
-      <rect x="36" y="52" width="64" height="56" rx="8"/>
-    </clipPath>
+    <linearGradient id="bg-indigo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1B1D38"/><stop offset="0.55" stop-color="#11111F"/><stop offset="1" stop-color="#0A0912"/>
+    </linearGradient>
+    <linearGradient id="card-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2B2242"/><stop offset="1" stop-color="#15121F"/>
+    </linearGradient>
+    <radialGradient id="glow-rose" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FF7597" stop-opacity="0.26"/><stop offset="0.55" stop-color="#FF7597" stop-opacity="0.08"/><stop offset="1" stop-color="#FF7597" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cream-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF9F2"/><stop offset="1" stop-color="#FFEADB"/></linearGradient>
+    <linearGradient id="bar-rose" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFA7BA"/><stop offset="1" stop-color="#FF7597"/></linearGradient>
+    <linearGradient id="bar-apricot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD5A8"/><stop offset="1" stop-color="#FFC48A"/></linearGradient>
+    <linearGradient id="bar-mint" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#AEEEDB"/><stop offset="1" stop-color="#8CE0C0"/></linearGradient>
+    <linearGradient id="bar-peri" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C3CEFF"/><stop offset="1" stop-color="#A7B4FF"/></linearGradient>
   </defs>
-  <rect x="28" y="20" width="64" height="56" rx="8" fill="#3A3A3C"/>
-  <g clip-path="url(#frontClip)">
-    <rect x="36" y="52" width="64" height="56" fill="#7C53C7"/>
-    <rect x="36" y="52" width="64" height="22" fill="#B79FF0"/>
-    <rect x="36" y="104" width="64" height="4" fill="#5B3FA3"/>
-  </g>
-  <path d="M68 80 L78 68" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
-  <circle cx="68" cy="80" r="6" fill="#FFFFFF"/>
+  <rect x="8" y="8" width="240" height="240" rx="58" fill="url(#bg-indigo)"/>
+  <rect x="9" y="9" width="238" height="238" rx="57" fill="none" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="2"/>
+  <ellipse cx="128" cy="128" rx="112" ry="104" fill="url(#glow-rose)"/>
+  <rect x="84" y="48" width="88" height="150" rx="22" fill="url(#bar-peri)" stroke="#141220" stroke-width="5" transform="rotate(-20 128 200)"/>
+  <rect x="84" y="48" width="88" height="150" rx="22" fill="url(#bar-rose)" stroke="#141220" stroke-width="5" transform="rotate(20 128 200)"/>
+  <rect x="70" y="74" width="116" height="140" rx="25" fill="#07060B" fill-opacity="0.45"/>
+  <rect x="70" y="68" width="116" height="140" rx="25" fill="url(#card-dark)" stroke="url(#cream-grad)" stroke-width="4.5"/>
+  <circle cx="128" cy="122" r="29" fill="#13111E" stroke="url(#cream-grad)" stroke-width="6.2"/>
+  <line x1="128" y1="122" x2="128" y2="105" stroke="#FFF3E8" stroke-width="6" stroke-linecap="round"/>
+  <line x1="128" y1="122" x2="143" y2="133" stroke="url(#bar-rose)" stroke-width="4.8" stroke-linecap="round"/>
+  <circle cx="128" cy="122" r="5.8" fill="#FFF3E8"/>
+  <circle cx="128" cy="122" r="2.3" fill="#FF7597"/>
+  <rect x="95" y="174" width="22" height="8" rx="4" fill="url(#bar-rose)"/>
+  <rect x="121" y="174" width="16" height="8" rx="4" fill="url(#bar-apricot)"/>
+  <rect x="141" y="174" width="20" height="8" rx="4" fill="url(#bar-mint)"/>
 </svg>

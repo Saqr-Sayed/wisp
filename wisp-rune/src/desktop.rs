@@ -28,8 +28,8 @@ fn tooltip(lang: Lang) -> String {
 }
 
 fn tray_icon() -> TrayIcon {
-    TrayIcon::from_png_resized(include_bytes!("../assets/icon.png"), 64)
-        .expect("embedded app icon is a valid PNG")
+    TrayIcon::from_png_resized(include_bytes!("../assets/tray-icon.png"), 64)
+        .expect("embedded tray icon is a valid PNG")
 }
 
 /// Install the tray icon once the first frame is ready. The returned tray lives
