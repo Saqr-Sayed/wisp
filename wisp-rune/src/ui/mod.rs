@@ -82,36 +82,40 @@ fn mark() -> El {
     let peri_top = Color::srgb(0xC3CEFF);
     let peri = Color::srgb(0xA7B4FF);
     let pivot = [100.0, 172.0];
+    // Corner radii and stroke widths are in points, not view_box units, so scale them to the 44px box.
+    let unit = 44.0 / 200.0;
 
     let wing = |top: Color, bottom: Color, angle: f32| {
         Shape::new()
-            .rounded_rect([53.5, 17.5, 93.0, 155.0], 24.5, dark)
-            .rounded_rect_gradient([56.0, 20.0, 88.0, 150.0], 22.0, ShapeGradient::vertical(top, bottom))
+            .rounded_rect([53.5, 17.5, 93.0, 155.0], 24.5 * unit, dark)
+            .rounded_rect_gradient([56.0, 20.0, 88.0, 150.0], 22.0 * unit, ShapeGradient::vertical(top, bottom))
             .rotated(angle.to_radians(), pivot)
             .view_box(200.0, 200.0)
     };
 
     let mut card = Shape::new()
-        .rounded_rect([42.0, 46.0, 116.0, 140.0], 25.0, Color::srgb(0x07060B).alpha(0.45))
-        .rounded_rect_gradient([39.75, 37.75, 120.5, 144.5], 27.25, ShapeGradient::vertical(cream_top, cream_bottom))
+        .rounded_rect([42.0, 46.0, 116.0, 140.0], 25.0 * unit, Color::srgb(0x07060B).alpha(0.45))
+        .rounded_rect_gradient(
+            [39.75, 37.75, 120.5, 144.5],
+            27.25 * unit,
+            ShapeGradient::vertical(cream_top, cream_bottom),
+        )
         .rounded_rect_gradient(
             [44.25, 42.25, 111.5, 135.5],
-            22.75,
+            22.75 * unit,
             ShapeGradient::vertical(Color::srgb(0x2B2242), Color::srgb(0x15121F)),
         );
     card = circle(card, 100.0, 94.0, 32.1, cream);
     card = circle(card, 100.0, 94.0, 25.9, Color::srgb(0x13111E));
-    // Shape strokes are not scaled by view_box, so scale the 200-unit widths to the 44px box.
-    let unit = 44.0 / 200.0;
     card = card
         .line([100.0, 94.0], [100.0, 77.0], 6.0 * unit, LineCap::Round, cream)
         .line([100.0, 94.0], [115.0, 105.0], 4.8 * unit, LineCap::Round, rose);
     card = circle(card, 100.0, 94.0, 5.8, cream);
     card = circle(card, 100.0, 94.0, 2.3, rose);
     card = card
-        .rounded_rect_gradient([67.0, 146.0, 22.0, 8.0], 4.0, ShapeGradient::vertical(rose_top, rose))
-        .rounded_rect_gradient([93.0, 146.0, 16.0, 8.0], 4.0, ShapeGradient::vertical(apricot_top, apricot))
-        .rounded_rect_gradient([113.0, 146.0, 20.0, 8.0], 4.0, ShapeGradient::vertical(mint_top, mint))
+        .rounded_rect_gradient([67.0, 146.0, 22.0, 8.0], 4.0 * unit, ShapeGradient::vertical(rose_top, rose))
+        .rounded_rect_gradient([93.0, 146.0, 16.0, 8.0], 4.0 * unit, ShapeGradient::vertical(apricot_top, apricot))
+        .rounded_rect_gradient([113.0, 146.0, 20.0, 8.0], 4.0 * unit, ShapeGradient::vertical(mint_top, mint))
         .view_box(200.0, 200.0);
 
     let layer = |shape: Shape| canvas(shape).size(44.0, 44.0).absolute(0.0, 0.0);
