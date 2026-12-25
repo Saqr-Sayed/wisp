@@ -4,7 +4,7 @@ mod overview;
 mod settings;
 mod timeline;
 
-use rune::{Color, Cx, Cursor, Direction, El, LineCap, Path, Shape, ShapeGradient, canvas, col, el, row, text};
+use rune::{Color, Cx, Cursor, Direction, El, LineCap, Path, Shape, ShapeGradient, SurfaceFit, canvas, col, el, row, text};
 
 use crate::i18n::{t, Lang};
 use crate::theme::{palette, Palette};
@@ -67,8 +67,15 @@ fn circle(shape: Shape, cx: f32, cy: f32, r: f32, color: Color) -> Shape {
     shape.fill_path(&path.close(), color)
 }
 
-/// The Day Stack artwork without the icon tile, drawn as vectors so it stays sharp at any scale.
-fn mark() -> El {
+/// The Day Stack artwork without the icon tile: SVG rasterized at 3x, with a vector fallback.
+fn mark(s: &State) -> El {
+    if let Some(image) = &s.logo_image {
+        return el()
+            .size(crate::LOGO_SIZE, crate::LOGO_SIZE)
+            .role("img")
+            .label("Wisp")
+            .pixels_fit(image.pixels(), SurfaceFit::Fit);
+    }
     let dark = Color::srgb(0x141220);
     let cream_top = Color::srgb(0xFFF9F2);
     let cream = Color::srgb(0xFFF3E8);
@@ -82,8 +89,8 @@ fn mark() -> El {
     let peri_top = Color::srgb(0xC3CEFF);
     let peri = Color::srgb(0xA7B4FF);
     let pivot = [100.0, 172.0];
-    // Corner radii and stroke widths are in points, not view_box units, so scale them to the 44px box.
-    let unit = 44.0 / 200.0;
+    // Corner radii and stroke widths are in points, not view_box units, so scale them to the logo box.
+    let unit = crate::LOGO_SIZE / 200.0;
 
     let wing = |top: Color, bottom: Color, angle: f32| {
         Shape::new()
@@ -118,9 +125,10 @@ fn mark() -> El {
         .rounded_rect_gradient([113.0, 146.0, 20.0, 8.0], 4.0 * unit, ShapeGradient::vertical(mint_top, mint))
         .view_box(200.0, 200.0);
 
-    let layer = |shape: Shape| canvas(shape).size(44.0, 44.0).absolute(0.0, 0.0);
+    let size = crate::LOGO_SIZE;
+    let layer = |shape: Shape| canvas(shape).size(size, size).absolute(0.0, 0.0);
     el()
-        .size(44.0, 44.0)
+        .size(size, size)
         .role("img")
         .label("Wisp")
         .child(layer(wing(peri_top, peri, -20.0)))
@@ -187,11 +195,11 @@ fn sidebar(s: &State, p: Palette, lang: Lang) -> El {
         .fill(p.rail)
         .border(1.0, p.border)
         .radius(18.0)
-        .padding(10.0)
+        .padding(8.0)
         .gap(6.0)
         .items_center()
         .shadow(2.0, 4.0, p.shadow)
-        .child(mark())
+        .child(mark(s))
         .child(el().size(6.0, 6.0));
 
     for (view, key, title_key) in [

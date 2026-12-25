@@ -12,7 +12,7 @@ mod ui;
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App, AppSpec, CloseResponse, KeyEvent, TextEdit, Tx};
+use rune::{App, AppSpec, CloseResponse, Image, ImageCache, KeyEvent, TextEdit, Tx, Waker};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::data::{BannerItem, Command, QuerySpec, Snapshot, WorkerMsg};
@@ -87,6 +87,10 @@ pub enum ListsTab {
     Sites,
 }
 
+pub const LOGO_SIZE: f32 = 46.0;
+
+const LOGO_SVG: &[u8] = include_bytes!("../assets/logo.svg");
+
 pub struct State {
     pub view: View,
     pub period: Period,
@@ -102,6 +106,8 @@ pub struct State {
     pub dismissed_banners: HashSet<String>,
     pub worker_tx: Option<UnboundedSender<WorkerMsg>>,
     pub tray_slot: Option<desktop::TraySlot>,
+    pub logo_cache: Option<ImageCache>,
+    pub logo_image: Option<Image>,
     // Settings form state.
     pub lists_tab: ListsTab,
     pub settings_search: TextEdit,
@@ -140,6 +146,8 @@ impl Default for State {
             dismissed_banners: HashSet::new(),
             worker_tx: None,
             tray_slot: None,
+            logo_cache: None,
+            logo_image: None,
             lists_tab: ListsTab::Apps,
             settings_search: TextEdit::default(),
             add_cat_name: TextEdit::default(),
@@ -430,6 +438,14 @@ fn scene_light(s: &mut State) {
     seed_scene(s, View::Overview, Period::Day, GroupBy::Category, false, "light");
 }
 
+fn setup_logo(s: &mut State, waker: Waker) {
+    let cache = ImageCache::new(waker);
+    let image = cache.svg(LOGO_SVG, LOGO_SIZE, 3.0);
+    let _ = image.wait();
+    s.logo_image = Some(image);
+    s.logo_cache = Some(cache);
+}
+
 pub fn app() -> App<State> {
     rune::set_app_id(desktop::APP_ID);
     let spec = AppSpec::<State> {
@@ -446,6 +462,7 @@ pub fn app() -> App<State> {
             ("light", scene_light),
         ],
         min_size: Some((980.0, 680.0)),
+        setup: Some(setup_logo),
         fonts: FONTS,
         families: ("Cairo", "ui-monospace"),
         on_key: Some(on_key),
