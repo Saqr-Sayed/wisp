@@ -4,7 +4,7 @@ mod overview;
 mod settings;
 mod timeline;
 
-use rune::{Cx, Cursor, Direction, El, LineCap, Shape, canvas, col, el, row, text};
+use rune::{Cx, Cursor, Direction, El, LineCap, Pixels, Shape, canvas, col, el, row, text};
 
 use crate::i18n::{t, Lang};
 use crate::theme::{palette, Palette};
@@ -55,12 +55,17 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         .child(main)
 }
 
-fn mark(p: Palette) -> El {
-    let shape = Shape::new()
-        .stroke_svg("M 10.75 25.09 A 10.5 10.5 0 1 1 21.25 25.09", 3.0, LineCap::Round, p.accent)
-        .fill_svg("M 16 12.4 A 3.6 3.6 0 1 0 16 19.6 A 3.6 3.6 0 1 0 16 12.4 Z", p.accent_2)
-        .view_box(32.0, 32.0);
-    canvas(shape).size(32.0, 32.0)
+fn app_icon() -> &'static Pixels {
+    static ICON: std::sync::OnceLock<Pixels> = std::sync::OnceLock::new();
+    ICON.get_or_init(|| Pixels::from_rgba(96, 96, include_bytes!("../../assets/icon-96.rgba").to_vec()))
+}
+
+fn mark() -> El {
+    el()
+        .size(40.0, 40.0)
+        .pixels(app_icon())
+        .role("img")
+        .label("Wisp")
 }
 
 fn icon(kind: &str, color: rune::Color) -> El {
@@ -126,7 +131,7 @@ fn sidebar(s: &State, p: Palette, lang: Lang) -> El {
         .gap(6.0)
         .items_center()
         .shadow(2.0, 4.0, p.shadow)
-        .child(el().size(38.0, 38.0).center().child(mark(p)))
+        .child(mark())
         .child(el().size(6.0, 6.0));
 
     for (view, key, title_key) in [
