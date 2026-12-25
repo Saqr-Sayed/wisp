@@ -656,6 +656,54 @@ mod tests {
     }
 
     #[test]
+    fn timeline_virtualizes_large_logs_and_keeps_rows_expandable() {
+        let mut state = State::default();
+        scene_timeline(&mut state);
+        let template = state.snapshot.logs[0].clone();
+        let base = template.start_time;
+        state.snapshot.logs = (0..5000)
+            .map(|i| {
+                let mut row = template.clone();
+                row.id = i + 1;
+                row.start_time = base - i * 60;
+                row
+            })
+            .collect();
+        let mut rt = Runtime::new(
+            state,
+            ui::view,
+            (1400.0, 900.0),
+            Env { system_dark: false, scale: 1.0 },
+        );
+        rt.frame(0.0);
+        rt.frame(1.0 / 60.0);
+        assert!(rt.duplicate_keys().is_empty());
+        let mounted = rt
+            .elements()
+            .into_iter()
+            .filter(|e| {
+                e.key.as_deref().is_some_and(|k| {
+                    k.starts_with("log-") && k[4..].bytes().all(|b| b.is_ascii_digit())
+                })
+            })
+            .count();
+        assert!(mounted > 0, "visible log rows are mounted");
+        assert!(mounted < 200, "only the visible window is mounted, got {mounted}");
+        assert!(rt.find("log-1").is_some(), "first log row is mounted");
+        assert!(rt.find("log-5000").is_none(), "far log row stays virtualized");
+        click(&mut rt, "log-1");
+        assert_eq!(rt.state.expanded_id, Some(1));
+        assert!(rt.duplicate_keys().is_empty());
+        click(&mut rt, "log-1");
+        assert_eq!(rt.state.expanded_id, None);
+        rt.update(|_, tx| tx.scroll_key_to("log-5000", 0.0));
+        for _ in 0..30 {
+            rt.frame(1.0 / 60.0);
+        }
+        assert!(rt.find("log-5000").is_some(), "jumping mounts far log rows");
+    }
+
+    #[test]
     fn settings_members_language_and_timeline_expansion_work() {
         let mut state = State::default();
         scene_settings(&mut state);

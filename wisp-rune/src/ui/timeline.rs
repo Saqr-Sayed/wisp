@@ -1,4 +1,8 @@
-use rune::{Color, Cursor, El, ScrollSpec, col, el, row, text};
+use std::borrow::Cow;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+
+use rune::{Color, Cursor, El, GrowthSpec, ScrollSpec, col, el, row, text};
 
 use super::common;
 use crate::data::TimelineRow;
@@ -27,13 +31,10 @@ fn row_el(
     p: Palette,
     lang: Lang,
     now: i64,
-    key_prefix: &str,
     category_colors: &dyn Fn(&str) -> Color,
 ) -> El {
-    let row_key = format!("{key_prefix}-{}", r.id);
     let id = r.id;
     let mut entry = col()
-        .key(row_key)
         .w_full()
         .py(9.0)
         .px(10.0)
@@ -191,6 +192,18 @@ fn detail_line(value: String, p: Palette) -> El {
         .wrap()
 }
 
+const ROW_ESTIMATE: f32 = 42.0;
+
+fn rows_version(prefix: &str, rows: &[TimelineRow]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    prefix.hash(&mut hasher);
+    rows.len().hash(&mut hasher);
+    for row in rows {
+        row.id.hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
 pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
     let searching = !s.searched.text.trim().is_empty();
     let count = if searching {
@@ -257,7 +270,11 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
     }
     card = card.child(search_row);
 
-    let mut list = col().key("tl-list").w_full().gap(3.0);
+    let mut list = col()
+        .key("tl-list")
+        .w_full()
+        .gap(3.0)
+        .growth(GrowthSpec::default());
     if searching {
         if s.snapshot.search_results.is_empty() {
             list = list.child(empty_row(
@@ -265,34 +282,34 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
                 p,
             ));
         } else {
-            for r in &s.snapshot.search_results {
-                let color_fn = |cat: &str| s.category_custom_color(cat, dark);
-                list = list.child(row_el(
-                    r,
-                    s.expanded_id == Some(r.id),
-                    p,
-                    lang,
-                    s.snapshot.now,
-                    "search",
-                    &color_fn,
-                ));
-            }
+            list = list
+                .virtual_rows(
+                    s.snapshot.search_results.len(),
+                    ROW_ESTIMATE,
+                    |s: &State, i| Cow::Owned(format!("search-{}", s.snapshot.search_results[i].id)),
+                    move |s: &State, i| {
+                        let r = &s.snapshot.search_results[i];
+                        let color_fn = |cat: &str| s.category_custom_color(cat, dark);
+                        row_el(r, s.expanded_id == Some(r.id), p, lang, s.snapshot.now, &color_fn)
+                    },
+                )
+                .virtual_rows_version(rows_version("search", &s.snapshot.search_results));
         }
     } else if s.snapshot.logs.is_empty() {
         list = list.child(empty_row(t(lang, "timeline.empty.events"), p));
     } else {
-        for r in &s.snapshot.logs {
-            let color_fn = |cat: &str| s.category_custom_color(cat, dark);
-            list = list.child(row_el(
-                r,
-                s.expanded_id == Some(r.id),
-                p,
-                lang,
-                s.snapshot.now,
-                "log",
-                &color_fn,
-            ));
-        }
+        list = list
+            .virtual_rows(
+                s.snapshot.logs.len(),
+                ROW_ESTIMATE,
+                |s: &State, i| Cow::Owned(format!("log-{}", s.snapshot.logs[i].id)),
+                move |s: &State, i| {
+                    let r = &s.snapshot.logs[i];
+                    let color_fn = |cat: &str| s.category_custom_color(cat, dark);
+                    row_el(r, s.expanded_id == Some(r.id), p, lang, s.snapshot.now, &color_fn)
+                },
+            )
+            .virtual_rows_version(rows_version("log", &s.snapshot.logs));
     }
 
     card = card.child(
