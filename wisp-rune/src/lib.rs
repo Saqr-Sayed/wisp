@@ -656,6 +656,33 @@ mod tests {
     }
 
     #[test]
+    fn overview_preview_lists_newest_activity_first() {
+        let mut state = State::default();
+        scene_overview(&mut state);
+        let mut rt = Runtime::new(
+            state,
+            ui::view,
+            (1400.0, 900.0),
+            Env { system_dark: false, scale: 1.0 },
+        );
+        rt.frame(0.0);
+        let mut rows: Vec<(f32, i64)> = rt
+            .elements()
+            .into_iter()
+            .filter_map(|e| {
+                let id = e.key.as_deref()?.strip_prefix("ov-log-")?.parse().ok()?;
+                Some((e.rect[1], id))
+            })
+            .collect();
+        rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert_eq!(
+            rows.into_iter().map(|(_, id)| id).collect::<Vec<_>>(),
+            vec![8, 7, 6, 5, 4]
+        );
+        assert!(rt.find("ov-log-1").is_none(), "oldest events are omitted");
+    }
+
+    #[test]
     fn timeline_virtualizes_large_logs_and_keeps_rows_expandable() {
         let mut state = State::default();
         scene_timeline(&mut state);

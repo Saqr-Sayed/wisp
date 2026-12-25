@@ -693,7 +693,7 @@ fn timeline_preview(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
                 .padding(12.0),
         );
     }
-    for r in s.snapshot.logs.iter().rev().take(5) {
+    for r in s.snapshot.logs.iter().take(5) {
         body = body.child(preview_row(r, p, lang, dark, s.snapshot.now, s));
     }
 

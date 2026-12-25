@@ -622,7 +622,8 @@ pub async fn fetch_snapshot(
         Period::Week => &week,
         Period::Month => &month,
     };
-    let logs: Vec<TimelineRow> = period_entries.iter().map(TimelineRow::from_entry).collect();
+    let mut logs: Vec<TimelineRow> = period_entries.iter().map(TimelineRow::from_entry).collect();
+    logs.sort_by(|a, b| b.start_time.cmp(&a.start_time).then_with(|| b.id.cmp(&a.id)));
     let mut ribbon_map: HashMap<String, i64> = HashMap::new();
     for e in period_entries {
         if e.event_type == "system" {
@@ -1008,6 +1009,8 @@ pub fn demo_snapshot(lang_en: bool, view: View, period: Period, group: GroupBy) 
         (8, vec![("app".into(), "code".into()), ("site".into(), "github.com".into())]),
         (1, vec![("site".into(), "youtube.com".into()), ("app".into(), "spotify".into())]),
     ];
+
+    logs.sort_by(|a, b| b.start_time.cmp(&a.start_time).then_with(|| b.id.cmp(&a.id)));
 
     let mut ribbon_map: HashMap<String, i64> = HashMap::new();
     for l in &logs {
