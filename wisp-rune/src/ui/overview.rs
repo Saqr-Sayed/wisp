@@ -57,18 +57,7 @@ fn range_label(s: &State, lang: Lang) -> String {
 fn select_column(s: &mut State, period: Period, index: usize) {
     match period {
         Period::Day => s.select_day(index),
-        Period::Week => {
-            let offset = 7i64 - index as i64;
-            if let Some(&mid) = dates::days_of_week(offset).first() {
-                let dow = dates::dow(s.selected_day);
-                if let Some(&day) = dates::days_of_week(offset).get(dow as usize) {
-                    s.selected_day = day;
-                } else {
-                    s.selected_day = mid;
-                }
-                s.refresh();
-            }
-        }
+        Period::Week => s.select_week(7 - index as i64),
         Period::Month => {
             let year = Local
                 .timestamp_opt(s.selected_day, 0)
@@ -147,7 +136,10 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
     } else {
         range_label(s, lang)
     };
-    let nav_enabled = s.period != Period::Week;
+    let (prev_enabled, next_enabled) = match s.period {
+        Period::Week => (s.week_offset < 7, s.week_offset > 0),
+        _ => (true, true),
+    };
     let (card1_label, card1_avg_label, card2_label, card2_avg_label) = match s.period {
         Period::Day => (
             t(lang, "overview.today"),
@@ -156,7 +148,7 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
             t(lang, "overview.avgWeekLabel"),
         ),
         Period::Week => (
-            t(lang, "overview.thisWeek"),
+            week_title(s, lang),
             t(lang, "overview.avgWeekLabel"),
             t(lang, "overview.thisMonth"),
             t(lang, "overview.avgMonthLabel"),
@@ -199,8 +191,8 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
                 ),
         )
         .child(el().grow(1.0))
-        .child(nav_button("ov-prev", "‹", nav_enabled, p, true))
-        .child(nav_button("ov-next", "›", nav_enabled, p, false));
+        .child(nav_button("ov-prev", "‹", prev_enabled, p, true))
+        .child(nav_button("ov-next", "›", next_enabled, p, false));
 
     let chart = chart(s, ov, ov.avg_line_secs, p, lang, dark);
 

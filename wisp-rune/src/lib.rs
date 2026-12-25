@@ -245,6 +245,12 @@ impl State {
     pub fn select_period(&mut self, period: Period) {
         if self.period != period {
             self.period = period;
+            if period == Period::Week {
+                let dow = dates::dow(self.selected_day) as usize;
+                if let Some(&day) = dates::days_of_week(self.week_offset).get(dow) {
+                    self.selected_day = day;
+                }
+            }
             self.refresh();
         }
     }
@@ -256,9 +262,27 @@ impl State {
         }
     }
 
+    pub fn select_week(&mut self, offset: i64) {
+        let offset = offset.clamp(0, 7);
+        let dow = dates::dow(self.selected_day) as usize;
+        let Some(&day) = dates::days_of_week(offset).get(dow) else {
+            return;
+        };
+        if self.week_offset == offset && self.selected_day == day {
+            return;
+        }
+        self.week_offset = offset;
+        self.selected_day = day;
+        self.refresh();
+    }
+
     pub fn nav_prev(&mut self) {
         match self.period {
-            Period::Day | Period::Week => self.week_offset += 1,
+            Period::Week => {
+                self.select_week(self.week_offset + 1);
+                return;
+            }
+            Period::Day => self.week_offset += 1,
             Period::Month => {
                 self.selected_day = dates::start_of_day(self.selected_day - 365 * 86400);
             }
@@ -268,7 +292,11 @@ impl State {
 
     pub fn nav_next(&mut self) {
         match self.period {
-            Period::Day | Period::Week => self.week_offset = (self.week_offset - 1).max(0),
+            Period::Week => {
+                self.select_week(self.week_offset - 1);
+                return;
+            }
+            Period::Day => self.week_offset = (self.week_offset - 1).max(0),
             Period::Month => {
                 self.selected_day = dates::start_of_day(self.selected_day + 365 * 86400);
             }
@@ -547,6 +575,38 @@ mod tests {
         s.switch_view(View::Settings);
         assert!(!s.query_spec().analysis_open);
         assert!(s.query_spec().settings_open);
+    }
+
+    #[test]
+    fn weekly_navigation_selects_weeks_and_keeps_weekday() {
+        let mut s = State::default();
+        s.period = Period::Week;
+        let today = s.selected_day;
+        s.nav_prev();
+        assert_eq!(s.week_offset, 1);
+        assert_eq!(dates::dow(s.selected_day), dates::dow(today));
+        assert!(s.selected_day < today);
+        s.nav_next();
+        assert_eq!(s.week_offset, 0);
+        assert_eq!(s.selected_day, today);
+        for _ in 0..20 {
+            s.nav_prev();
+        }
+        assert_eq!(s.week_offset, 7);
+    }
+
+    #[test]
+    fn week_arrows_and_columns_select_the_week() {
+        let mut state = State::default();
+        scene_overview_week(&mut state);
+        let mut rt = Runtime::new(state, ui::view, (1400.0, 900.0), Env { system_dark: false, scale: 1.0 });
+        rt.frame(0.0);
+        click(&mut rt, "ov-prev");
+        assert_eq!(rt.state.week_offset, 1);
+        click(&mut rt, "ov-col-w3");
+        assert_eq!(rt.state.week_offset, 3);
+        click(&mut rt, "ov-next");
+        assert_eq!(rt.state.week_offset, 2);
     }
 
     #[test]

@@ -416,8 +416,10 @@ pub async fn fetch_snapshot(
     let days = dates::days_of_week(spec.week_offset);
     let (d_from, d_to) = dates::day_range(sel_mid);
     let cur = dates::days_of_week(0);
-    let (w_from, _) = dates::day_range(cur[0]);
-    let (_, w_to) = dates::day_range(cur[6]);
+    let (w_from, _) = dates::day_range(days[0]);
+    let (_, w_to) = dates::day_range(days[6]);
+    let (cur_from, _) = dates::day_range(cur[0]);
+    let (_, cur_to) = dates::day_range(cur[6]);
     let (m_from, m_to) = dates::month_range(sel_mid);
     let (nm_from, nm_to) = dates::month_range(now);
     let (y_from, y_to) = dates::year_range(sel_mid);
@@ -429,6 +431,7 @@ pub async fn fetch_snapshot(
     let need_hist = cache.hist_from != h_from || cache.hist_to != h_to || cache.hist.is_empty();
     let need_month = spec.period == Period::Month;
     let need_now_month = spec.period == Period::Week;
+    let need_cur_week = spec.week_offset != 0;
     let (a_from, a_to) = match spec.period {
         Period::Day => (d_from, d_to),
         Period::Week => (w_from, w_to),
@@ -442,6 +445,13 @@ pub async fn fetch_snapshot(
                 client.get_limits(),
                 client.get_timeline(d_from, d_to),
                 client.get_timeline(w_from, w_to),
+                async {
+                    if need_cur_week {
+                        client.get_timeline(cur_from, cur_to).await
+                    } else {
+                        Vec::new()
+                    }
+                },
                 async {
                     if need_month {
                         client.get_timeline(m_from, m_to).await
@@ -499,7 +509,7 @@ pub async fn fetch_snapshot(
             }
         },
     );
-    let (limits, day, week, month, now_month, year_new, hist_new) = ranges;
+    let (limits, day, week, cur_week, month, now_month, year_new, hist_new) = ranges;
     let (lang_setting, theme_setting, categories) = meta;
     let (report_new, content_new) = analysis;
     if need_year {
@@ -514,6 +524,11 @@ pub async fn fetch_snapshot(
 
     let day_logs: Vec<DayLog> = day.iter().map(to_day_log).collect();
     let week_logs: Vec<DayLog> = week.iter().map(to_day_log).collect();
+    let cur_week_logs: Vec<DayLog> = if need_cur_week {
+        cur_week.iter().map(to_day_log).collect()
+    } else {
+        week_logs.clone()
+    };
     let now_month_logs: Vec<DayLog> = now_month.iter().map(to_day_log).collect();
     let over = evaluate_limits(&day_logs, &limits, now);
     let mut banners: Vec<BannerItem> = over
@@ -559,7 +574,7 @@ pub async fn fetch_snapshot(
         &cache.year,
         &now_month_logs,
         &cache.hist,
-        &week_logs,
+        &cur_week_logs,
         &limits,
         now,
     );
@@ -1197,6 +1212,49 @@ mod tests {
             .iter()
             .find(|(cid, _)| *cid == cat_id)
             .is_some_and(|(_, m)| !m.contains(&("app".into(), "testapp".into()))));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn weekly_snapshot_loads_the_selected_week() {
+        let path = std::env::temp_dir().join(format!("wisp-rune-week-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let db = Arc::new(Db::open(&path));
+        let client = DataClient::local(db.clone());
+        let event = wisp_core::db::LogEvent {
+            event_type: "app",
+            category: "productivity",
+            media_kind: "",
+            friendly: "Editor",
+            site: "",
+            site_friendly: "",
+            series: "",
+            episode: "",
+            app: "editor",
+            title: "main.rs",
+        };
+        let prev_week = dates::days_of_week(1);
+        db.insert_log(&event, prev_week[0] + 100);
+        db.close_dangling(prev_week[0] + 400);
+        let today = dates::start_of_day(now_secs());
+        db.insert_log(&event, today + 100);
+        db.close_dangling(today + 300);
+
+        let spec = QuerySpec {
+            period: Period::Week,
+            selected_day: prev_week[0],
+            week_offset: 1,
+            group: GroupBy::Category,
+            query: String::new(),
+            settings_open: false,
+            analysis_open: true,
+        };
+        let snap = fetch_snapshot(&client, &spec, &mut HeavyCache::default()).await;
+        assert_eq!(snap.overview.as_ref().map(|o| o.card1_total), Some(300));
+        assert_eq!(snap.logs.len(), 1);
+        assert_eq!(snap.logs[0].start_time, prev_week[0] + 100);
+        assert_eq!(snap.ribbon, vec![("productivity".to_string(), 300)]);
+        assert_eq!(snap.report, vec![("productivity".to_string(), 300)]);
         let _ = std::fs::remove_file(&path);
     }
 

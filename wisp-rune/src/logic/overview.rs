@@ -191,11 +191,6 @@ pub fn compute_overview(
         .filter(|l| l.event_type != "system")
         .map(|l| event_duration(l.start_time, l.duration, now_sec))
         .sum();
-    let cur_week_total: i64 = cur_week_logs
-        .iter()
-        .filter(|l| l.event_type != "system")
-        .map(|l| event_duration(l.start_time, l.duration, now_sec))
-        .sum();
     let year_total: i64 = year_logs
         .iter()
         .filter(|l| l.event_type != "system")
@@ -330,8 +325,8 @@ pub fn compute_overview(
                 .collect();
             ComputedOverview {
                 range_label: "آخر 8 أسابيع".to_string(),
-                card1_label: "هذا الأسبوع".to_string(),
-                card1_total: cur_week_total.max(0),
+                card1_label: week_title,
+                card1_total: week_total.max(0),
                 card1_avg: avg_week.max(0),
                 card1_avg_label: "متوسط الأسبوع".to_string(),
                 card2_label: "هذا الشهر".to_string(),
@@ -515,6 +510,33 @@ mod tests {
         assert_eq!(col.total_secs, 7200);
         assert_eq!(col.over_secs, 3600);
         assert!(col.is_today);
+    }
+
+    #[test]
+    fn compute_week_uses_selected_week_logs_for_card1() {
+        let days = super::super::dates::days_of_week(1);
+        let sel = days[0];
+        let selected = vec![day_log_at(sel + 3600, 1800)];
+        let current = vec![day_log_at(super::super::dates::start_of_day(sel + 7 * 86400) + 3600, 5400)];
+        let empty: Vec<DayLog> = vec![];
+        let no_limits: Vec<(String, String, i64)> = vec![];
+        let out = compute_overview(
+            OverviewPeriod::Week,
+            &days,
+            sel,
+            sel + 7 * 86400,
+            &empty,
+            &selected,
+            &empty,
+            &empty,
+            &empty,
+            &current,
+            &no_limits,
+            sel + 7 * 86400,
+        );
+        assert_eq!(out.card1_total, 1800);
+        assert_eq!(out.columns.len(), 8);
+        assert!(out.columns.iter().any(|c| c.is_selected));
     }
 
     #[test]
