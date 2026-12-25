@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use chrono::{Datelike, Local, TimeZone};
 use rune::{Color, Cursor, El, LineCap, ScrollSpec, Shape, canvas, col, el, row, text};
 
@@ -10,9 +8,9 @@ use crate::logic::dates;
 use crate::logic::format::{event_duration, format_duration};
 use crate::logic::overview::ComputedOverview;
 use crate::theme::Palette;
-use crate::{GroupBy, Period, State, View};
+use crate::{Period, State, View};
 
-const CHART_H: f32 = 150.0;
+const CHART_H: f32 = 176.0;
 
 fn week_title(s: &State, lang: Lang) -> String {
     if s.week_offset == 0 {
@@ -150,19 +148,6 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
         range_label(s, lang)
     };
     let nav_enabled = s.period != Period::Week;
-    let head = row()
-        .w_full()
-        .center_y()
-        .gap(12.0)
-        .child(
-            text(range)
-                .font(common::style(16.0, 900.0))
-                .color(p.ink),
-        )
-        .child(el().grow(1.0))
-        .child(nav_button("ov-prev", "‹", nav_enabled, p, true))
-        .child(nav_button("ov-next", "›", nav_enabled, p, false));
-
     let (card1_label, card1_avg_label, card2_label, card2_avg_label) = match s.period {
         Period::Day => (
             t(lang, "overview.today"),
@@ -184,60 +169,57 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
         ),
     };
 
-    let cards = col()
-        .w(214.0)
-        .shrink()
-        .gap(10.0)
-        .child(mini_card(
-            card1_label.clone(),
-            ov.card1_total,
-            &card1_avg_label,
-            ov.card1_avg,
-            p.accent,
-            p,
-        ))
-        .child(mini_card(
-            card2_label,
-            ov.card2_total,
-            &card2_avg_label,
-            ov.card2_avg,
-            p.ink,
-            p,
-        ));
+    let meta = format!(
+        "{} {}  ·  {} {}",
+        card2_label,
+        format_duration(Some(ov.card2_total.max(0))),
+        card2_avg_label,
+        format_duration(Some(ov.card2_avg.max(0)))
+    );
+    let head = row()
+        .key("ov-head")
+        .w_full()
+        .center_y()
+        .gap(12.0)
+        .child(
+            col()
+                .key("ov-head-meta")
+                .gap(3.0)
+                .child(
+                    text(range)
+                        .key("ov-range-title")
+                        .font(common::style(18.0, 900.0))
+                        .color(p.ink),
+                )
+                .child(
+                    text(meta)
+                        .key("ov-range-meta")
+                        .font(common::style(12.5, 600.0))
+                        .color(p.ink_muted),
+                ),
+        )
+        .child(el().grow(1.0))
+        .child(nav_button("ov-prev", "‹", nav_enabled, p, true))
+        .child(nav_button("ov-next", "›", nav_enabled, p, false));
 
     let chart = chart(s, ov, ov.avg_line_secs, p, lang, dark);
 
-    let body = row()
-        .w_full()
-        .gap(20.0)
-        .items_start()
-        .child(cards)
-        .child(chart);
-
     let top_card = common::panel(p)
         .key("overview-card")
-        .padding(20.0)
+        .padding(24.0)
         .shrink()
-        .gap(14.0)
+        .gap(20.0)
         .child(head)
-        .child(body);
+        .child(chart);
 
-    let lower = row()
-        .key("overview-lower")
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .gap(14.0)
-        .items_stretch()
-        .child(analysis_summary(s, p, lang, dark))
-        .child(timeline_preview(s, p, lang, dark));
+    let lower = timeline_preview(s, p, lang, dark);
 
     let right = col()
         .key("overview-main")
         .grow(1.0)
         .min_w(0.0)
         .min_h(0.0)
-        .gap(14.0)
+        .gap(16.0)
         .child(top_card)
         .child(lower);
 
@@ -246,7 +228,7 @@ pub fn page(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .gap(14.0)
+        .gap(16.0)
         .items_stretch()
         .child(gauge_card(s, ov, p, lang, dark, &card1_label, &card1_avg_label))
         .child(right)
@@ -345,93 +327,79 @@ fn gauge_card(
     };
 
     let ring = el()
-        .size(196.0, 196.0)
+        .key("ov-ring")
+        .size(212.0, 212.0)
         .center()
-        .child(canvas(shape).size(196.0, 196.0))
+        .child(canvas(shape).size(212.0, 212.0))
         .child(
             el()
                 .absolute(0.0, 0.0)
-                .size(196.0, 196.0)
+                .size(212.0, 212.0)
                 .center()
                 .child(
                     col()
                         .items_center()
-                        .gap(2.0)
+                        .gap(3.0)
                         .child(
                             text(card1_label.to_string())
-                                .font(common::style(11.5, 700.0))
+                                .font(common::style(12.0, 700.0))
                                 .color(p.ink_muted),
                         )
                         .child(
                             text(format_duration(Some(ov.card1_total.max(0))))
-                                .font(common::style(27.0, 900.0))
+                                .font(common::style(30.0, 900.0))
                                 .color(p.ink),
                         )
                         .child(
                             text(delta_text)
-                                .font(common::style(10.5, 700.0))
+                                .font(common::style(11.0, 700.0))
                                 .color(delta_color),
                         ),
                 ),
         );
 
-    // 2×2 legend of the top three categories plus the combined remainder.
-    let mut legend = col().w_full().gap(8.0);
-    let mut idx = 0;
-    let mut line_idx = 0;
-    while idx < slices.len() {
-        let mut line = row()
-            .key(format!("ov-legend-row-{line_idx}"))
-            .w_full()
-            .gap(10.0)
-            .items_center();
-        for _ in 0..2 {
-            if let Some((label, secs, color)) = slices.get(idx) {
-                line = line.child(
-                    row()
-                        .key(format!("ov-legend-{idx}"))
+    // Single-column legend of the top three categories plus the combined remainder.
+    let mut legend = col().key("ov-legend").w_full().gap(10.0);
+    for (idx, (label, secs, color)) in slices.iter().enumerate() {
+        legend = legend.child(
+            row()
+                .key(format!("ov-legend-{idx}"))
+                .w_full()
+                .center_y()
+                .gap(10.0)
+                .child(el().size(8.0, 8.0).radius(4.0).fill(*color).shrink())
+                .child(
+                    text(label.clone())
+                        .font(common::style(13.0, 600.0))
+                        .color(p.ink_muted)
                         .grow(1.0)
                         .min_w(0.0)
-                        .center_y()
-                        .gap(6.0)
-                        .child(el().size(7.0, 7.0).radius(4.0).fill(*color).shrink())
-                        .child(
-                            text(label.clone())
-                                .font(common::style(12.0, 600.0))
-                                .color(p.ink_muted)
-                                .grow(1.0)
-                                .min_w(0.0)
-                                .truncate(),
-                        )
-                        .child(
-                            text(format_duration(Some(*secs)))
-                                .font(common::style(12.0, 700.0))
-                                .color(p.ink)
-                                .shrink(),
-                        ),
-                );
-            }
-            idx += 1;
-        }
-        legend = legend.child(line);
-        line_idx += 1;
+                        .truncate(),
+                )
+                .child(
+                    text(format_duration(Some(*secs)))
+                        .font(common::style(13.0, 700.0))
+                        .color(p.ink)
+                        .shrink(),
+                ),
+        );
     }
     if slices.is_empty() {
         legend = legend.child(
             text(t(lang, "analysis.empty.data"))
                 .key("ov-legend-empty")
-                .font(common::style(12.5, 500.0))
+                .font(common::style(13.0, 500.0))
                 .color(p.ink_muted),
         );
     }
 
     // Weekly rhythm mini bars (selected column highlighted).
     let max_total = ov.columns.iter().map(|c| c.total_secs).max().unwrap_or(0).max(1);
-    let bar_w = if ov.columns.len() > 8 { 10.0 } else { 14.0 };
-    let mut rhythm = row().w_full().h(72.0).gap(4.0).items_end();
+    let bar_w = if ov.columns.len() > 8 { 12.0 } else { 16.0 };
+    let mut rhythm = row().key("ov-rhythm").w_full().h(86.0).gap(6.0).items_end();
     for (idx, c) in ov.columns.iter().enumerate() {
         let frac = (c.total_secs.max(0) as f32 / max_total as f32).clamp(0.0, 1.0);
-        let bar_h = (frac * 44.0).max(4.0);
+        let bar_h = (frac * 54.0).max(5.0);
         let color = if c.is_today {
             p.accent
         } else if c.is_selected {
@@ -452,55 +420,44 @@ fn gauge_card(
             .key(format!("ov-rhythm-{idx}"))
             .grow(1.0)
             .min_w(0.0)
-            .gap(4.0)
+            .gap(6.0)
             .items_center()
             .child(
                 col()
-                    .h(44.0)
+                    .h(54.0)
                     .justify_end()
                     .items_center()
-                    .child(el().w(bar_w).h(bar_h).radius(4.0).fill(color)),
+                    .child(el().w(bar_w).h(bar_h).radius(5.0).fill(color)),
             );
         if !label.is_empty() {
             item = item.child(
                 text(label)
-                    .font(common::style(9.5, if c.is_today { 800.0 } else { 600.0 }))
+                    .font(common::style(10.5, if c.is_today { 800.0 } else { 600.0 }))
                     .color(if c.is_today { p.accent } else { p.ink_muted }),
             );
         }
         rhythm = rhythm.child(item);
     }
 
-    // Top apps within the selected period (from timeline rows).
-    let now = s.snapshot.now;
-    let mut app_totals: HashMap<String, (i64, String)> = HashMap::new();
-    for r in &s.snapshot.logs {
-        if r.is_system() {
-            continue;
-        }
-        let secs = event_duration(r.start_time, r.duration, now).max(0);
-        if secs <= 0 {
-            continue;
-        }
-        let entry = app_totals
-            .entry(r.app_label())
-            .or_insert((0, r.category.clone()));
-        entry.0 += secs;
-    }
-    let mut top_apps: Vec<(String, i64, String)> = app_totals
-        .into_iter()
-        .map(|(app, (secs, cat))| (app, secs, cat))
-        .collect();
-    top_apps.sort_by(|a, b| b.1.cmp(&a.1));
+    let center = col()
+        .key("ov-gauge-center")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .items_center()
+        .justify_center()
+        .gap(26.0)
+        .child(ring)
+        .child(legend);
 
-    let mut card = common::panel(p)
+    common::panel(p)
         .key("overview-gauge")
-        .w(296.0)
+        .w(316.0)
         .shrink()
         .h_full()
         .min_h(0.0)
-        .padding(20.0)
-        .gap(14.0)
+        .padding(24.0)
+        .gap(18.0)
         .items_center()
         .child(
             row()
@@ -509,96 +466,33 @@ fn gauge_card(
                 .gap(8.0)
                 .child(
                     text(t(lang, "overview.breakdown"))
-                        .font(common::style(13.0, 800.0))
+                        .font(common::style(13.5, 800.0))
                         .color(p.ink),
                 )
                 .child(el().grow(1.0))
-                .child(el().size(7.0, 7.0).radius(4.0).fill(p.positive)),
+                .child(el().size(8.0, 8.0).radius(4.0).fill(p.positive)),
         )
-        .child(ring)
-        .child(legend)
-        .child(el().w_full().h(1.0).fill(p.border))
+        .child(center)
+        .child(el().key("ov-gauge-divider").w_full().h(1.0).fill(p.border))
         .child(
-            text(t(
-                lang,
-                if s.period == Period::Month {
-                    "overview.rhythmYear"
-                } else {
-                    "overview.rhythm"
-                },
-            ))
-            .font(common::style(12.5, 700.0))
-            .color(p.ink_muted)
-            .w_full(),
-        )
-        .child(rhythm);
-
-    if !top_apps.is_empty() {
-        card = card
-            .child(el().key("ov-top-spacer").grow(1.0))
-            .child(
-                text(t(lang, "overview.topApps"))
-                    .key("ov-top-title")
-                    .font(common::style(12.5, 700.0))
+            col()
+                .key("ov-gauge-rhythm")
+                .w_full()
+                .gap(12.0)
+                .child(
+                    text(t(
+                        lang,
+                        if s.period == Period::Month {
+                            "overview.rhythmYear"
+                        } else {
+                            "overview.rhythm"
+                        },
+                    ))
+                    .font(common::style(13.0, 700.0))
                     .color(p.ink_muted)
                     .w_full(),
-            );
-        let mut list = col().key("ov-top-list").w_full().gap(8.0);
-        for (idx, (app, secs, cat)) in top_apps.iter().take(5).enumerate() {
-            let color = s.category_custom_color(cat, dark);
-            list = list.child(
-                row()
-                    .key(format!("ov-top-{idx}"))
-                    .w_full()
-                    .center_y()
-                    .gap(8.0)
-                    .child(el().size(7.0, 7.0).radius(4.0).fill(color).shrink())
-                    .child(
-                        text(app.clone())
-                            .font(common::style(12.5, 700.0))
-                            .color(p.ink)
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .truncate(),
-                    )
-                    .child(
-                        text(format_duration(Some(*secs)))
-                            .font(common::style(12.0, 600.0))
-                            .color(p.ink_muted)
-                            .shrink(),
-                    ),
-            );
-        }
-        card = card.child(list);
-    }
-    card
-}
-
-fn mini_card(
-    label: String,
-    total: i64,
-    avg_label: &str,
-    avg: i64,
-    total_color: Color,
-    p: Palette,
-) -> El {
-    col()
-        .w_full()
-        .padding(12.0)
-        .gap(2.0)
-        .fill(p.surface_soft)
-        .border(1.0, p.border)
-        .radius(12.0)
-        .child(text(label).font(common::style(11.5, 700.0)).color(p.ink_muted))
-        .child(
-            text(format_duration(Some(total.max(0))))
-                .font(common::style(25.0, 900.0))
-                .color(total_color),
-        )
-        .child(
-            text(format!("{avg_label} {}", format_duration(Some(avg.max(0)))))
-                .font(common::style(11.0, 600.0))
-                .color(p.ink_muted),
+                )
+                .child(rhythm),
         )
 }
 
@@ -650,9 +544,9 @@ fn chart(
     );
 
     let bar_w = match s.period {
-        Period::Day => 22.0,
-        Period::Week => 34.0,
-        Period::Month => 20.0,
+        Period::Day => 30.0,
+        Period::Week => 46.0,
+        Period::Month => 24.0,
     };
 
     let period = s.period;
@@ -760,135 +654,34 @@ fn chart(
         .child(axis)
 }
 
-fn panel_header(
-    title: String,
-    meta: String,
-    button_key: &'static str,
-    p: Palette,
-    lang: Lang,
-    on_all: impl Fn(&mut State) + 'static,
-) -> El {
-    row()
-        .w_full()
-        .center_y()
-        .gap(10.0)
-        .child(text(title).font(common::style(16.0, 900.0)).color(p.ink))
-        .child(text(meta).font(common::style(12.5, 600.0)).color(p.ink_muted))
-        .child(el().grow(1.0))
-        .child(
-            common::text_button(button_key, &t(lang, "app.viewAll"), p, false)
-                .on_press(move |s: &mut State| on_all(s)),
-        )
-}
-
-fn analysis_summary(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
-    let total: i64 = s.snapshot.ribbon.iter().map(|(_, secs)| (*secs).max(0)).sum();
-    let header = panel_header(
-        t(lang, "analysis.title"),
-        format_duration(Some(total)),
-        "ov-analysis-all",
-        p,
-        lang,
-        |s| {
-            s.switch_view(View::Analysis);
-            s.set_group(GroupBy::Category);
-        },
-    );
-
-    let mut body = col().w_full().gap(14.0).padding(2.0);
-    if s.snapshot.ribbon.is_empty() {
-        body = body.child(
-            text(t(lang, "analysis.empty.data"))
-                .key("ov-cats-empty")
-                .font(common::style(13.5, 500.0))
-                .color(p.ink_muted)
-                .padding(12.0),
-        );
-    }
-    for (cat, secs) in s.snapshot.ribbon.iter().take(6) {
-        let secs = (*secs).max(0);
-        let frac = if total > 0 {
-            (secs as f32 / total as f32).clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        let pct = if total > 0 {
-            ((secs as f64 / total as f64) * 100.0).round() as i64
-        } else {
-            0
-        };
-        let color = s.category_custom_color(cat, dark);
-        body = body.child(
-            row()
-                .key(format!("ov-cat-{cat}"))
-                .w_full()
-                .center_y()
-                .gap(12.0)
-                .child(
-                    text(category_label(lang, cat))
-                        .font(common::style(14.0, 700.0))
-                        .color(p.ink)
-                        .w(130.0)
-                        .shrink()
-                        .truncate(),
-                )
-                .child(
-                    el()
-                        .grow(1.0)
-                        .h(10.0)
-                        .radius(999.0)
-                        .fill(p.surface_soft)
-                        .child(
-                            el()
-                                .w_frac(frac)
-                                .h(10.0)
-                                .radius(999.0)
-                                .fill(color),
-                        ),
-                )
-                .child(
-                    text(format!("{} · {}%", format_duration(Some(secs)), pct))
-                        .font(common::style(13.0, 600.0))
-                        .color(p.ink_muted)
-                        .w(132.0)
-                        .shrink(),
-                ),
-        );
-    }
-
-    common::panel(p)
-        .key("ov-analysis-panel")
-        .grow(3.0)
-        .min_w(0.0)
-        .min_h(0.0)
-        .gap(14.0)
-        .child(header)
-        .child(
-            col()
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(ScrollSpec { stick_bottom: false })
-                .child(body),
-        )
-}
-
 fn timeline_preview(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
     let count_label = tf(
         lang,
         "timeline.eventCount",
         &[("n", &s.snapshot.logs.len().to_string())],
     );
-    let header = panel_header(
-        t(lang, "timeline.title"),
-        count_label,
-        "ov-timeline-all",
-        p,
-        lang,
-        |s| s.switch_view(View::Timeline),
-    );
+    let header = row()
+        .key("ov-timeline-head")
+        .w_full()
+        .center_y()
+        .gap(10.0)
+        .child(
+            text(t(lang, "timeline.title"))
+                .font(common::style(17.0, 900.0))
+                .color(p.ink),
+        )
+        .child(
+            text(count_label)
+                .font(common::style(13.0, 600.0))
+                .color(p.ink_muted),
+        )
+        .child(el().grow(1.0))
+        .child(
+            common::text_button("ov-timeline-all", &t(lang, "app.viewAll"), p, false)
+                .on_press(|s: &mut State| s.switch_view(View::Timeline)),
+        );
 
-    let mut body = col().w_full().gap(3.0).padding(2.0);
+    let mut body = col().w_full().gap(4.0).padding(2.0);
     if s.snapshot.logs.is_empty() {
         body = body.child(
             text(t(lang, "timeline.empty.events"))
@@ -898,19 +691,21 @@ fn timeline_preview(s: &State, p: Palette, lang: Lang, dark: bool) -> El {
                 .padding(12.0),
         );
     }
-    for r in s.snapshot.logs.iter().rev().take(6) {
+    for r in s.snapshot.logs.iter().rev().take(5) {
         body = body.child(preview_row(r, p, lang, dark, s.snapshot.now, s));
     }
 
     common::panel(p)
         .key("ov-timeline-panel")
-        .grow(2.0)
+        .grow(1.0)
         .min_w(0.0)
         .min_h(0.0)
-        .gap(14.0)
+        .padding(24.0)
+        .gap(16.0)
         .child(header)
         .child(
             col()
+                .key("ov-timeline-scroll")
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
@@ -932,8 +727,8 @@ fn preview_row(
         .key(format!("ov-log-{id}"))
         .w_full()
         .center_y()
-        .gap(8.0)
-        .padding(8.0)
+        .gap(10.0)
+        .padding(12.0)
         .radius(10.0)
         .hover_fill(p.surface_soft)
         .cursor(Cursor::Pointer)
@@ -943,9 +738,9 @@ fn preview_row(
         })
         .child(
             text(common::clock(r.start_time))
-                .font(common::style(12.5, 600.0))
+                .font(common::style(13.0, 600.0))
                 .color(p.ink_muted)
-                .w(46.0)
+                .w(50.0)
                 .shrink(),
         );
 
@@ -981,22 +776,22 @@ fn preview_row(
             .child(el().size(8.0, 8.0).radius(4.0).fill(color).shrink())
             .child(
                 text(r.app_label())
-                    .font(common::style(13.5, 700.0))
+                    .font(common::style(14.0, 700.0))
                     .color(p.ink)
                     .shrink(),
             )
             .child(
                 text(r.window_title.clone())
-                    .font(common::style(13.0, 500.0))
+                    .font(common::style(13.5, 500.0))
                     .color(p.ink_muted)
                     .grow(1.0)
                     .truncate(),
             )
             .child(
                 text(format_duration(Some(secs)))
-                    .font(common::style(12.5, 600.0))
+                    .font(common::style(13.0, 600.0))
                     .color(p.ink_muted)
-                    .w(68.0)
+                    .w(72.0)
                     .shrink(),
             );
     }

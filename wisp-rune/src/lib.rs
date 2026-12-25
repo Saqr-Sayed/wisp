@@ -588,9 +588,8 @@ mod tests {
         let mut rt = Runtime::new(state, ui::view, (1400.0, 900.0), Env { system_dark: false, scale: 1.0 });
         rt.frame(0.0);
         assert!(rt.duplicate_keys().is_empty());
-        click(&mut rt, "ov-analysis-all");
+        click(&mut rt, "nav-analysis");
         assert_eq!(rt.state.view, View::Analysis);
-        assert_eq!(rt.state.group, GroupBy::Category);
 
         let mut state = State::default();
         scene_overview(&mut state);
