@@ -431,7 +431,7 @@ fn scene_light(s: &mut State) {
 }
 
 pub fn app() -> App<State> {
-    rune::set_app_id("com.saqr.wisp.Rune");
+    rune::set_app_id(desktop::APP_ID);
     let spec = AppSpec::<State> {
         scenes: &[
             ("overview", scene_overview),
@@ -463,6 +463,13 @@ pub fn app() -> App<State> {
     let ready_handle = handle.clone();
     app.init(move || {
         let mut state = State::default();
+        let (lang, theme) = data::saved_preferences(&data::local_db_path());
+        if let Some(lang) = lang {
+            state.lang_setting = lang;
+        }
+        if let Some(theme) = theme {
+            state.theme_setting = theme;
+        }
         let tx = data::spawn_worker(handle.clone(), state.query_spec());
         state.worker_tx = Some(tx);
         state.tray_slot = Some(init_slot.clone());
@@ -473,6 +480,7 @@ pub fn app() -> App<State> {
 
 pub fn run_app() {
     rune::set_app_id(desktop::APP_ID);
+    let _ = rune::set_app_icon(include_bytes!("../assets/icon.png").as_slice());
     let _ = rune_notify::register(&rune_notify::Identity::new(desktop::APP_ID, "Wisp"));
     let app = app();
     let handle = app.handle();

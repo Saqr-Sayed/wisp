@@ -2568,8 +2568,10 @@ name = "wisp-rune"
 version = "1.0.0"
 dependencies = [
  "chrono",
+ "dirs",
  "rune",
  "rune-notify",
+ "rusqlite",
  "serde",
  "serde_json",
  "tokio",

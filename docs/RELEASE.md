@@ -27,7 +27,7 @@ Every release is tagged `v1`, `v2`, … and should ship:
 | `wisp-<tag>-linux-x86_64` | `target/release/wisp-rune` (renamed) |
 | `wisp-<tag>-linux-x86_64-daemon.tar.gz` | `tar czf … -C target/release wisp-daemon -C packaging wisp.service` |
 | `wisp-<tag>-linux-x86_64-gnome-extension.zip` | zip of `packaging/wisp@saqr` |
-| `wisp-<tag>-linux-x86_64-icons.tar.gz` | `tar czf … -C packaging icons wisp.desktop` |
+| `wisp-<tag>-linux-x86_64-icons.tar.gz` | `tar czf … -C packaging icons com.saqr.wisp.desktop` |
 
 ### Install (user-level, no root)
 
@@ -38,7 +38,7 @@ Every release is tagged `v1`, `v2`, … and should ship:
 2. Desktop entry and icons (from `packaging/`):
    ```sh
    mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor
-   cp packaging/wisp.desktop ~/.local/share/applications/
+   cp packaging/com.saqr.wisp.desktop ~/.local/share/applications/
    cp -r packaging/icons/hicolor/* ~/.local/share/icons/hicolor/
    ```
    The entry runs `wisp-rune` from `PATH` and uses the `com.saqr.wisp` icon.

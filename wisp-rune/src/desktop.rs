@@ -7,7 +7,7 @@ use rune::{AppHandle, Tray, TrayEvent, TrayIcon, TrayItem, TraySpec};
 use crate::i18n::{self, Lang};
 use crate::State;
 
-pub const APP_ID: &str = "com.saqr.wisp.Rune";
+pub const APP_ID: &str = "com.saqr.wisp";
 
 pub type TraySlot = Arc<Mutex<Option<(Tray, Lang)>>>;
 
@@ -28,35 +28,8 @@ fn tooltip(lang: Lang) -> String {
 }
 
 fn tray_icon() -> TrayIcon {
-    const SIZE: u32 = 64;
-    let mut pixels = vec![0u8; (SIZE * SIZE * 4) as usize];
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let fx = x as f32 + 0.5 - SIZE as f32 / 2.0;
-            let fy = y as f32 + 0.5 - SIZE as f32 / 2.0;
-            let qx = fx.abs() - (30.0 - 14.0);
-            let qy = fy.abs() - (30.0 - 14.0);
-            let outside = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt();
-            let sdf = outside + qx.max(qy).min(0.0) - 14.0;
-            let shape = (0.5 - sdf).clamp(0.0, 1.0);
-            if shape <= 0.0 {
-                continue;
-            }
-            let dist = (fx * fx + fy * fy).sqrt();
-            let ring = (2.2 - (dist - 14.0).abs()).clamp(0.0, 1.0);
-            let dot = (4.6 - dist).clamp(0.0, 1.0);
-            let mark = ring.max(dot);
-            let mix = |base: u8, white: u8| (base as f32 * (1.0 - mark) + white as f32 * mark).round() as u8;
-            let idx = ((y * SIZE + x) * 4) as usize;
-            pixels[idx..idx + 4].copy_from_slice(&[
-                mix(233, 255),
-                mix(69, 255),
-                mix(96, 255),
-                (shape * 255.0).round() as u8,
-            ]);
-        }
-    }
-    TrayIcon::rgba(SIZE, SIZE, pixels)
+    TrayIcon::from_png_resized(include_bytes!("../assets/icon.png"), 64)
+        .expect("embedded app icon is a valid PNG")
 }
 
 /// Install the tray icon once the first frame is ready. The returned tray lives

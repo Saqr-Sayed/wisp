@@ -63,7 +63,7 @@ mkdir -p ~/.local/bin ~/.config/systemd/user ~/.local/share/applications \
 
 cp target/release/wisp-rune target/release/wisp-daemon ~/.local/bin/
 cp packaging/wisp.service ~/.config/systemd/user/
-cp packaging/wisp.desktop ~/.local/share/applications/
+cp packaging/com.saqr.wisp.desktop ~/.local/share/applications/
 cp -r packaging/icons/hicolor/* ~/.local/share/icons/hicolor/
 cp -r packaging/wisp@saqr ~/.local/share/gnome-shell/extensions/
 

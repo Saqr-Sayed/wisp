@@ -1,7 +1,7 @@
 [Desktop Entry]
 Categories=Utility;
 Exec=wisp-rune
-StartupWMClass=com.saqr.wisp.Rune
+StartupWMClass=com.saqr.wisp
 Icon=com.saqr.wisp
 Name=Wisp
 Terminal=false

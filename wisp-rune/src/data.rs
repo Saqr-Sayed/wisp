@@ -1,6 +1,7 @@
 //! Snapshot fetching, background worker and settings mutations.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use chrono::{Datelike, Local, TimeZone};
@@ -265,6 +266,40 @@ impl Command {
             }
         }
     }
+}
+
+pub fn local_db_path() -> PathBuf {
+    dirs::data_local_dir()
+        .unwrap_or_default()
+        .join("wisp")
+        .join("activity.db")
+}
+
+/// Read saved `lang`/`theme` straight from SQLite for the first frame, so the UI
+/// doesn't start in the locale-derived default and then switch once the worker replies.
+pub fn saved_preferences(db_path: &Path) -> (Option<String>, Option<String>) {
+    if !db_path.is_file() {
+        return (None, None);
+    }
+    let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY
+        | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let Ok(conn) = rusqlite::Connection::open_with_flags(db_path, flags) else {
+        return (None, None);
+    };
+    let _ = conn.busy_timeout(Duration::from_millis(150));
+    let read = |key: &str| -> Option<String> {
+        conn.query_row(
+            "SELECT value FROM settings WHERE key=?1",
+            [key],
+            |r| r.get::<_, String>(0),
+        )
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+    };
+    let lang = read("lang").filter(|v| matches!(v.as_str(), "auto" | "ar" | "en"));
+    let theme = read("theme").filter(|v| matches!(v.as_str(), "system" | "light" | "dark"));
+    (lang, theme)
 }
 
 fn now_secs() -> i64 {
@@ -1035,6 +1070,30 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use wisp_core::db::Db;
+
+    #[test]
+    fn saved_preferences_are_available_before_first_frame() {
+        let path = std::env::temp_dir().join(format!("wisp-rune-prefs-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(saved_preferences(&path), (None, None));
+        {
+            let db = Db::open(&path);
+            db.set_setting("lang", "ar");
+            db.set_setting("theme", "dark");
+        }
+        assert_eq!(
+            saved_preferences(&path),
+            (Some("ar".into()), Some("dark".into()))
+        );
+        {
+            let db = Db::open(&path);
+            db.set_setting("theme", "");
+        }
+        let (lang, theme) = saved_preferences(&path);
+        assert_eq!(lang.as_deref(), Some("ar"));
+        assert_eq!(theme, None);
+        let _ = std::fs::remove_file(&path);
+    }
 
     #[tokio::test]
     async fn language_setting_round_trips_and_populates_snapshot() {
